@@ -229,7 +229,8 @@ export function fingerprint(pcm) {
   if (peak < 140) return null;
   const threshold = Math.max(peak * 0.065, 80);
   const first = energy.findIndex((x) => x >= threshold);
-  const last = energy.findLastIndex((x) => x >= threshold);
+  let last = energy.length - 1;
+  while (last > first && energy[last] < threshold) last--;
   if (last - first < 22 || last - first > 135 || energy.filter((x) => x > threshold).length < 18)
     return null;
   const frames = [];

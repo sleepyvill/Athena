@@ -29,3 +29,11 @@ desktop-vision.json
 *.webm
 *.mp4
 *.zip
+
+# Mobile signing and release outputs
+*.jks
+*.keystore
+*.mobileprovision
+*.apk
+*.idsig
+*.ipa

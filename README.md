@@ -118,7 +118,7 @@ Go is intended for coding agents. Athena identifies itself as Athena and sends a
 
 ## Phone sync
 
-The Android and iPhone companion is an installable web app. The PC must be on and reachable. Phone access is disabled until an HTTPS listener is configured. Never forward the desktop port to the network.
+Use the [Android APK or iPhone IPA companion](mobile/README.md) or install the web app from your browser. The PC must be on and reachable. Phone access is disabled until an HTTPS listener is configured. Never forward the desktop port to the network.
 
 ### Private connection with Tailscale
 

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Athena</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 26%,#31215c,transparent 62%),#0a0919;color:#f8f5ff;font:16px/1.55 system-ui,sans-serif}
+main{width:min(100%,440px);padding:calc(26px + env(safe-area-inset-top)) 28px calc(28px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:10px;font:32px Georgia,serif}
+header svg{width:38px;height:38px}
+figure{margin:22px auto 0;position:relative;width:min(64vw,29vh,240px);aspect-ratio:1}
+figure:before{content:"";position:absolute;inset:6%;border:1px solid #e1bbff65;border-radius:50%;box-shadow:0 0 0 7px #c8a4ff10,0 0 48px #ce97ff32}
+img{position:absolute;width:100%;height:100%;object-fit:contain;mask-image:linear-gradient(#000 75%,transparent);-webkit-mask-image:linear-gradient(#000 75%,transparent)}
+h1{font:normal 33px Georgia,serif;margin:6px 0 12px}
+p{font-size:15px;color:#cbc5df;margin:0 0 22px}
+label,footer{font-size:13px;color:#cec5e8}
+input,button{display:block;width:100%;border-radius:15px;padding:15px;font:inherit}
+input{background:#100e23;border:1px solid #51496d;margin:6px 0 15px;color:#faf8ff}
+input:focus{outline:2px solid #bfabff}
+button{background:#cebcff;color:#1b103a;font-weight:650;border:0;margin-bottom:17px}
+button:disabled{opacity:.7}
+#warning{margin:12px 0;color:#ffcdb6;font-size:14px}
+</style>
+<main>
+<header>__MARK__ Athena</header>
+<figure><img alt="" src="data:image/png;base64,__PORTRAIT__"></figure>
+<h1>Connect to your PC</h1>
+<p>On your computer, open Athena and go to <strong>Devices → Phone sync</strong>. Enter the private HTTPS address shown there.</p>
+<form>
+<label for="host">PC address</label>
+<input id="host" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" required placeholder="https://your-pc.example:47832">
+<div id="warning" role="alert" hidden></div>
+<button>Connect to Athena</button>
+</form>
+<footer>Only connect to a PC you trust. Keep Athena running on it. You’ll enter the pairing code on the next screen.</footer>
+</main>
+<script>
+const host=document.querySelector('#host'),warning=document.querySelector('#warning'),button=document.querySelector('button');
+host.value='__ADDRESS__';
+function warn(text){warning.textContent=text;warning.hidden=false}
+if('__FAILED__'==='yes')warn('Couldn’t connect. Check the address, private network and HTTPS certificate, then try again.');
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault();
+ const value=host.value.trim();
+ try{
+  if(!/^https:\/\/[a-z0-9.\-]+(:\d{1,5})?\/?$/i.test(value))throw Error();
+  const url=new URL(value);
+  if(!url.hostname||url.port==='0'||url.port==='47831')throw Error();
+  warning.hidden=true;
+  button.disabled=true;button.textContent='Connecting…';
+  location.assign(url.origin+'/');
+ }catch{warn('Use the HTTPS phone address only, without a code, path or desktop key.');}
+};
+addEventListener('pageshow',()=>{button.disabled=false;button.textContent='Connect to Athena'});
+</script>
+</html>
