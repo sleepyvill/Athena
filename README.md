@@ -14,6 +14,14 @@ On a new PC, follow [installation](#installing-on-another-computer) first. Then 
 4. Select the model name at the bottom left to switch providers. Use **Memory** for facts to keep, **History** for the conversation, and **Devices** for permissions and integrations.
 5. Use **Settings → Screen & camera** to share either view or both. On supported Linux PCs, **Keep screen & camera on** continues after the tab closes. The host remains available to paired clients until **Settings → Quit Athena on this PC**, Ctrl+C in a terminal launch, or logout. There is no boot or login service.
 
+### Calibrate your voice
+
+If your greeting is misheard, go to **Settings → Calibrate my voice → Start calibration**. With your usual microphone, stay quiet while the level settles. Say “Hey Athena” once at each of the three prompts. Pause between repetitions. Then select **Enable “Hey Athena”** or **Done**. Say the greeting by itself and wait for the listening cue before asking your question.
+
+Athena compares the rhythm and frequency patterns of the greeting with your samples. The calibration adjusts voice detection sensitivity and provides an extra way to recognize the standalone phrase, including when you tap the mic first. Full questions use the regular speech recognizer. This is not speaker authentication. A similar voice or recording can also wake Athena.
+
+Only the most recent microphone calibration is kept, in this browser’s local storage. Calibration audio is processed in the browser and discarded. To retrain or delete the pattern, open **Settings → Voice calibrated · Manage**. If you switch microphone inputs, recalibrate for the new microphone.
+
 ### Voice and wake behavior
 
 The wake setting belongs to this browser. Athena tries to resume when you reopen the page. A suspended tab, a locked phone, an audio policy or a revoked microphone permission can require another tap. Keep a tab open for wake listening. The microphone indicator stays visible while enabled. The speaker icon controls reply audio separately.
@@ -165,6 +173,7 @@ npm run test:voice
 npx playwright install chromium --only-shell
 npm run test:browser
 npm run test:wake
+npm run test:wake -- --calibration
 ```
 
 The wake test uses a synthetic microphone, local keyword recognition and local speech models. It checks both wake styles, a delayed voice response and microphone release. For Firefox coverage, run `npx playwright install firefox` and `TEST_BROWSER=firefox npm run test:browser`. Use the same environment variable for the wake test. The Linux desktop test `python3 test/desktop_fixture.py` uses GTK Broadway, a private D-Bus session, simulated permission responses and GStreamer test video. It requires `broadwayd`, `dbus-run-session` and `videotestsrc`.

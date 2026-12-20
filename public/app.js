@@ -2,7 +2,7 @@ import { attachChoices } from './choices.js';
 import * as audio from './audio.js';
 import { renderPanel } from './panels.js';
 import { monitor } from './monitor.js';
-import { wakeListener } from './wake.js';
+import { wakeListener, calibrate, voiceProfile, forgetVoice, personalMatch } from './wake.js';
 
 const $ = (selector) => document.querySelector(selector);
 const icon = (name) => '<svg aria-hidden="true"><use href="/icons.svg#' + name + '"/></svg>';
@@ -16,6 +16,26 @@ const ui = {
   close,
   preview,
   toggleWake,
+  calibrated: () => !!voiceProfile(),
+  calibrate: (signal, show) =>
+    calibrate(signal, standby.stream(), show).then((saved) => {
+      if (saved) standby.refresh();
+      return saved;
+    }),
+  forgetVoice: () => {
+    forgetVoice();
+    standby.refresh();
+  },
+  changeMic: () => {
+    if (standby.status() === 'on') {
+      standby.stop();
+      standby.start();
+    }
+    open('settings');
+  },
+  get panelSignal() {
+    return panelController.signal;
+  },
   wakeStatus: () => standby.status(),
   submit,
   quit: async () => {
@@ -30,6 +50,7 @@ const ui = {
     $('#hint').textContent = 'Open Athena on your PC to reconnect';
   }
 };
+let panelController = new AbortController();
 let auth = localStorage.athenaKey || '';
 const hash = location.hash.slice(1);
 if (/^[0-9a-f]{64}$/.test(hash)) {
@@ -165,6 +186,7 @@ export async function request(op, body = {}, signal) {
 }
 function connection(on) {
   if (!on && state) {
+    panelController.abort();
     $('#breakStatus').hidden = $('#wakeToggle').hidden = true;
     standby.stop();
     cancel();
@@ -334,16 +356,31 @@ async function startListening(fromWake = false) {
   const c = ++cycle;
   setMode('wait', 'Opening microphone…');
   try {
-    const pcm = await audio.listen(() => {
-      if (fromWake && !muted) audio.cue();
-      say('I’m listening.');
-      setMode('listen', 'Pause or tap to send');
-    }, standby.stream());
+    const pcm = await audio.listen(
+      () => {
+        if (fromWake && !muted) audio.cue();
+        say('I’m listening.');
+        setMode('listen', 'Pause or tap to send');
+      },
+      standby.stream(),
+      voiceProfile()?.sensitivity
+    );
     if (!pcm || c !== cycle) return;
     say('Just a moment…');
     setMode('wait', 'Transcribing on your PC');
+    if (!fromWake && personalMatch(pcm)) return startListening(true);
     const { text } = await request('listen', pcm);
     if (c !== cycle) return;
+    if (!fromWake && /^(?:(?:hey|hello|hi)[, ]+)?athena[.!?,]*$/i.test(text.trim()))
+      return startListening(true);
+    if (!fromWake && /^he had been there[.!?,]*$/i.test(text.trim())) {
+      const { detected } = pcm.length <= 56000 ? await request('wake', pcm) : {};
+      if (c !== cycle) return;
+      if (detected) return startListening(true);
+      throw new Error(
+        'I heard “he had been there”. If you meant “Hey Athena”, try Settings → Calibrate my voice.'
+      );
+    }
     if (!text) throw new Error('I didn’t catch that. Tap the mic and try again.');
     await submit('ask', { text, voice: true, wake: fromWake }, text);
   } catch (e) {
@@ -360,7 +397,9 @@ async function startListening(fromWake = false) {
 function open(name) {
   if (!state && !['pair', 'unlock'].includes(name)) return;
   $('#notice').hidden = true;
-  if (mode === 'listen') cancel();
+  panelController.abort();
+  panelController = new AbortController();
+  if (mode === 'listen' || name === 'calibration') cancel();
   standby.suspend();
   continuous = false;
   dismissChoices();
@@ -382,6 +421,7 @@ function open(name) {
   }
 }
 function close() {
+  panelController.abort();
   if (!state) return;
   if (mode === 'speak' && panel === 'settings') cancel();
   dismissChoices();
@@ -466,6 +506,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state) refresh().catch(() => connection(false));
 });
 window.addEventListener('pagehide', () => {
+  panelController.abort();
   standby.stop();
   cancel();
   awareness.stop();

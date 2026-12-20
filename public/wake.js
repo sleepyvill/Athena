@@ -10,6 +10,7 @@ export function detector(rate, request, trigger, failed) {
     duration = 0,
     quiet = 0,
     voiced = 0;
+  let sensitivity = voiceProfile()?.sensitivity ?? 0.009;
   let probe,
     checking,
     floor = 0.002;
@@ -53,7 +54,7 @@ export function detector(rate, request, trigger, failed) {
   function push(frame) {
     if (checking) return;
     const volume = rms(frame);
-    const speech = volume > Math.max(0.009, Math.min(0.045, floor * 3));
+    const speech = volume > Math.max(sensitivity, Math.min(0.045, floor * 3));
     if (!frames.length && !speech) {
       floor = floor * 0.97 + volume * 0.03;
       if (pre.length >= before) pre.shift();
@@ -75,10 +76,24 @@ export function detector(rate, request, trigger, failed) {
       reset();
       return;
     }
+    // A calibrated standalone call opens a fresh listening turn only.
+    // Never submit these samples as a command.
+    if (done && !probe && voiceProfile() && personalMatch(toPcm(frames, rate))) {
+      reset();
+      trigger('');
+      return;
+    }
     if (!probe && (done || duration >= 2.7)) candidate = check();
     if (done) finish(candidate, probe);
   }
-  return { push, reset };
+  return {
+    push,
+    reset,
+    refresh() {
+      sensitivity = voiceProfile()?.sensitivity ?? 0.009;
+      reset();
+    }
+  };
 }
 
 // Only one page in this browser may hold the standby microphone.
@@ -173,5 +188,187 @@ export function wakeListener({ request, trigger, allowed, render, notify }) {
       : run(true);
     job.catch(fail);
   }
-  return { start, stop, suspend, status: () => status, stream: () => active?.stream };
+  return {
+    start,
+    stop,
+    suspend,
+    refresh: () => active?.detector?.refresh(),
+    status: () => status,
+    stream: () => active?.stream
+  };
+}
+// A microphone-specific template of the wake phrase. Only quantized spectral
+// envelopes survive calibration. Raw samples never leave this browser.
+const bands = Array.from(
+  { length: 48 },
+  (_, i) => 2 * Math.cos((2 * Math.PI * 180 * Math.pow(30, i / 47)) / 16000)
+);
+const windowing = Array.from({ length: 400 }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / 399));
+export function fingerprint(pcm) {
+  const energy = [];
+  for (let i = 0; i + 400 <= pcm.length; i += 240) energy.push(rms(pcm.subarray(i, i + 400)));
+  const peak = Math.max(0, ...energy);
+  if (peak < 140) return null;
+  const threshold = Math.max(peak * 0.065, 80);
+  const first = energy.findIndex((x) => x >= threshold);
+  const last = energy.findLastIndex((x) => x >= threshold);
+  if (last - first < 22 || last - first > 135 || energy.filter((x) => x > threshold).length < 18)
+    return null;
+  const frames = [];
+  const block = new Float32Array(400);
+  for (let i = first; i <= last; i++) {
+    for (let k = 0; k < 400; k++) block[k] = pcm[i * 240 + k] * windowing[k];
+    const power = new Float64Array(16);
+    for (const [j, coefficient] of bands.entries()) {
+      let a = 0,
+        b = 0;
+      for (let k = 0; k < 400; k++) {
+        const v = block[k] + coefficient * a - b;
+        b = a;
+        a = v;
+      }
+      power[Math.floor(j / 3)] += a * a + b * b - coefficient * a * b;
+    }
+    const logs = power.map((p) => Math.log(1 + p / (peak * peak)));
+    const mean = logs.reduce((s, x) => s + x, 0) / logs.length;
+    const scale = Math.max(1, rms(logs.map((v) => v - mean)));
+    frames.push(Array.from(logs, (v) => Math.round(((v - mean) * 12) / scale)));
+  }
+  return frames;
+}
+
+// Time-warp within a narrow band so an invocation can be faster or slower.
+export function distance(a, b) {
+  if (!a || !b || Math.min(a.length, b.length) < 0.63 * Math.max(a.length, b.length)) return Infinity;
+  let prev = new Float64Array(b.length + 1).fill(Infinity);
+  prev[0] = 0;
+  for (let i = 1; i <= a.length; i++) {
+    const row = new Float64Array(b.length + 1).fill(Infinity);
+    for (let j = 1; j <= b.length; j++) {
+      if (Math.abs(i / a.length - j / b.length) > 0.23) continue;
+      let cost = 0;
+      for (let k = 0; k < 16; k++) cost += (a[i - 1][k] - b[j - 1][k]) ** 2;
+      row[j] = cost / (16 * 144) + Math.min(prev[j - 1], prev[j] + 0.04, row[j - 1] + 0.04);
+    }
+    prev = row;
+  }
+  return prev[b.length] / Math.max(a.length, b.length);
+}
+
+const profileKey = 'athenaVoicePattern1';
+export function voiceProfile() {
+  try {
+    const p = JSON.parse(localStorage.getItem(profileKey));
+    if (p?.mic === (localStorage.micId || '') && p.samples?.length === 3) return p;
+  } catch {}
+}
+export function forgetVoice() {
+  localStorage.removeItem(profileKey);
+}
+export function personalMatch(pcm) {
+  const p = voiceProfile();
+  if (!p) return false;
+  const sample = fingerprint(pcm);
+  if (!sample) return false;
+  const scores = p.samples.map((t) => distance(t, sample)).sort((a, b) => a - b);
+  return scores[0] < p.limit && scores[1] < p.limit * 1.2;
+}
+
+export async function calibrate(signal, standby, show) {
+  const ctx = await openAudio();
+  if (signal.aborted) return;
+  const stream = standby?.active ? standby.clone() : await microphone();
+  let source, node, timeout;
+  const stop = () => {
+    clearTimeout(timeout);
+    stream.getTracks().forEach((t) => t.stop());
+    source?.disconnect();
+    node?.disconnect();
+  };
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    if (signal.aborted) return;
+    await ctx.audioWorklet.addModule('/capture.js');
+    if (signal.aborted) return;
+    source = ctx.createMediaStreamSource(stream);
+    node = new AudioWorkletNode(ctx, 'recorder');
+    source.connect(node);
+    node.connect(ctx.destination);
+    const dt = 1024 / ctx.sampleRate,
+      samples = [],
+      noise = [];
+    let threshold,
+      frames = [],
+      pre = [],
+      quiet = 0,
+      delay = 0,
+      levels = [];
+    show('Stay quiet for a moment', 0, 0);
+    await new Promise((resolve, reject) => {
+      const fail = (message) => reject(new Error(message));
+      signal.addEventListener('abort', resolve, { once: true });
+      stream.getAudioTracks()[0].onended = () =>
+        fail('Microphone disconnected. Check the input and retry.');
+      timeout = setTimeout(() => fail('Calibration timed out. Try again in a quieter spot.'), 45000);
+      node.port.onmessage = ({ data }) => {
+        if (signal.aborted || samples.length === 3) return;
+        const volume = rms(data);
+        if (threshold === undefined) {
+          noise.push(volume);
+          if (noise.length * dt < 0.8) return;
+          noise.sort((a, b) => a - b);
+          threshold = Math.max(0.003, noise[Math.floor(noise.length * 0.8)] * 3);
+          if (threshold > 0.055) return fail('Too much background sound. Try a quieter spot.');
+        }
+        if (delay > 0) {
+          delay -= dt;
+          return;
+        }
+        show(frames.length ? 'Listening… pause when done' : 'Say “Hey Athena”', samples.length, volume);
+        if (!frames.length && volume < threshold) {
+          pre.push(data);
+          if (pre.length * dt > 0.2) pre.shift();
+          return;
+        }
+        if (!frames.length) {
+          frames = pre;
+          pre = [];
+        }
+        frames.push(data);
+        quiet = volume < threshold ? quiet + dt : 0;
+        if (quiet < 0.65 && frames.length * dt < 3.2) return;
+        const pcm = toPcm(frames, ctx.sampleRate);
+        const sample = fingerprint(pcm);
+        frames = [];
+        quiet = 0;
+        delay = 0.8;
+        if (!sample || pcm.filter((x) => Math.abs(x) > 32750).length > pcm.length * 0.02) {
+          show('Try again with just “Hey Athena”', samples.length, 0);
+          return;
+        }
+        if (samples.some((t) => distance(sample, t) > 0.36)) {
+          show('That sounded different. Repeat at your usual pace.', samples.length, 0);
+          return;
+        }
+        samples.push(sample);
+        levels.push(pcm.reduce((peak, v) => Math.max(peak, Math.abs(v)), 0) / 32768);
+        show('Got it', samples.length, 0);
+        if (samples.length === 3) resolve();
+      };
+    });
+    if (signal.aborted) return;
+    const [a, b, c] = samples;
+    const spread = (distance(a, b) + distance(b, c) + distance(a, c)) / 3;
+    const limit = Math.min(0.285, Math.max(0.215, spread * 1.32 + 0.035));
+    const sensitivity = Math.max(0.003, Math.min(0.018, Math.min(...levels) * 0.045, threshold * 1.5));
+    localStorage.setItem(
+      profileKey,
+      JSON.stringify({ mic: localStorage.micId || '', samples, limit, sensitivity })
+    );
+    return true;
+  } finally {
+    if (node) node.port.onmessage = null;
+    signal.removeEventListener('abort', stop);
+    stop();
+  }
 }

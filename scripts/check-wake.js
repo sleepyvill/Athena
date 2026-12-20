@@ -54,60 +54,136 @@ try {
       });
     };
   });
+  const calibration = process.argv.includes('--calibration');
+  // Generate before starting the mic so model load time can't consume the recording window.
+  const greeting = calibration && (await synthesize('Hey Athena!', 3));
   const play = async (phrase, voice = 3) => {
-    const wav = await synthesize(phrase, voice);
+    const wav = greeting && phrase === 'Hey Athena!' ? greeting : await synthesize(phrase, voice);
     await page.evaluate((data) => window.sayFixture(data), wav.toString('base64'));
   };
   await page.goto('http://127.0.0.1:' + server.address().port + '/#' + hub.ownerKey);
   await page.waitForSelector('#status.on');
   assert.equal(await page.evaluate(() => window.streams.length), 0);
-  await page.click('#wakeToggle');
-  await page.waitForSelector('#wakeToggle[data-state=on]');
-  const detect = () => page.waitForResponse((r) => r.url().endsWith('/api/wake')).then((r) => r.json());
-  const reject = detect();
-  await play('What do you think of that?');
-  await reject;
-  await page.waitForTimeout(700);
-  assert.deepEqual(asked, []);
-  let allow;
-  const gate = new Promise((resolve) => (allow = resolve));
-  await page.route(
-    '**/api/speak',
-    async (route) => {
-      await gate;
-      await route.continue();
-    },
-    { times: 1 }
-  );
-  const heard = detect();
-  await play('Hey Athena, what time is it?');
-  assert.equal((await heard).detected, true);
-  await page.waitForSelector('#mic[data-mode=speak]');
-  assert.match(asked[0], /what time is it/i);
-  assert.doesNotMatch(asked[0], /athena/i);
-  await page.waitForTimeout(400);
-  assert.equal(await page.textContent('#reply'), 'One moment…');
-  assert.equal(await page.locator('#character.speaking').count(), 0);
-  allow();
-  await page.waitForSelector('#character.speaking');
-  assert.match(await page.textContent('#reply'), /It's/);
-  await page.waitForSelector('#mic[data-mode=idle]');
-  await page.waitForTimeout(600);
-  const standalone = detect();
-  await play('Athena.', 1);
-  assert.equal((await standalone).detected, true);
-  await page.waitForSelector('#mic[data-mode=listen]');
-  await play('What day is it?');
-  await page.waitForSelector('#character.speaking');
-  assert.match(await page.textContent('#reply'), /Today is/);
-  await page.click('#mic');
-  await page.click('#wakeToggle');
-  assert.equal(await page.evaluate(() => window.streams.some((d) => d.stream.active)), false);
-  assert.equal(asked.length, 2);
-  assert.deepEqual(errors, []);
-  console.log(
-    'Synthetic wake, inline request, name-only follow-up, delayed playback sync and microphone stop passed.'
-  );
+  if (calibration) {
+    let transmitted = 0;
+    page.on('request', (r) => {
+      if (/\/api\/(?:wake|listen)/.test(r.url())) transmitted++;
+    });
+    const setup = async () => {
+      await page.click('[data-panel=settings]');
+      await page.click('#calibrateVoice');
+      await page.click('#recordVoice');
+      await page.waitForSelector('#calPrompt:text-is("Say “Hey Athena”")');
+    };
+    await setup();
+    await page.click('#calBack');
+    assert.equal(await page.evaluate(() => window.streams.some((s) => s.stream.active)), false);
+    await page.click('#close');
+    await setup();
+    for (let i = 1; i <= 3; i++) {
+      await play('Hey Athena!');
+      await page.waitForSelector('#calCount:text-is("' + i + ' of 3 samples")');
+      if (i < 3) await page.waitForSelector('#calPrompt:text-is("Say “Hey Athena”")');
+    }
+    await page.waitForSelector('#calPrompt:text-is("Voice calibrated")');
+    assert.equal(transmitted, 0);
+    // Compare against an actual negative utterance and a slightly faster greeting.
+    const negative = await synthesize('He had been there.', 3);
+    const matched = await page.evaluate(
+      async ([positive, other]) => {
+        const { personalMatch } = await import('/wake.js');
+        const match = (data, speed) => {
+          const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+          const pcm = new Int16Array(bytes.buffer, 44);
+          const stride = (new DataView(bytes.buffer).getUint32(24, true) / 16000) * speed;
+          return personalMatch(
+            Int16Array.from(
+              { length: Math.floor(pcm.length / stride) },
+              (_, i) => pcm[Math.floor(i * stride)]
+            )
+          );
+        };
+        return [match(positive, 1.02), match(other, 1)];
+      },
+      [greeting.toString('base64'), negative.toString('base64')]
+    );
+    assert.deepEqual(matched, [true, false]);
+    assert.equal(await page.evaluate(() => window.streams.some((s) => s.stream.active)), false);
+    await page.click('#recordVoice');
+    await page.waitForSelector('#wakeToggle[data-state=on]');
+    await page.route('**/api/wake', (r) => r.fulfill({ json: { detected: false } }));
+    await page.route('**/api/listen*', (r) => r.fulfill({ json: { text: 'He had been there.' } }));
+    await play('Hey Athena!');
+    await page.waitForSelector('#mic[data-mode=listen]');
+    await page.keyboard.press('Escape');
+    await page.click('#wakeToggle');
+    assert.deepEqual(asked, []);
+    await page.reload();
+    await page.waitForSelector('#status.on');
+    await page.click('#mic');
+    await page.waitForSelector('#mic[data-mode=listen]');
+    await play('Hey Athena!');
+    await page.waitForSelector('#reply:text-is("I’m listening.")');
+    await page.waitForTimeout(1500);
+    assert.equal(await page.getAttribute('#mic', 'data-mode'), 'listen');
+    assert.deepEqual(asked, []);
+    await page.keyboard.press('Escape');
+    await page.click('[data-panel=settings]');
+    await page.click('#calibrateVoice');
+    await page.click('#forgetVoice');
+    assert.equal(await page.evaluate(() => localStorage.getItem('athenaVoicePattern1')), null);
+    assert.deepEqual(errors, []);
+    console.log('Calibration, cancellation, wake fallback, manual mic, reload and deletion passed.');
+  } else {
+    await page.click('#wakeToggle');
+    await page.waitForSelector('#wakeToggle[data-state=on]');
+    const detect = () =>
+      page.waitForResponse((r) => r.url().endsWith('/api/wake')).then((r) => r.json());
+    const reject = detect();
+    await play('What do you think of that?');
+    await reject;
+    await page.waitForTimeout(700);
+    assert.deepEqual(asked, []);
+    let allow;
+    const gate = new Promise((resolve) => (allow = resolve));
+    await page.route(
+      '**/api/speak',
+      async (route) => {
+        await gate;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+    const heard = detect();
+    await play('Hey Athena, what time is it?');
+    assert.equal((await heard).detected, true);
+    await page.waitForSelector('#mic[data-mode=speak]');
+    assert.match(asked[0], /what time is it/i);
+    assert.doesNotMatch(asked[0], /athena/i);
+    await page.waitForTimeout(400);
+    assert.equal(await page.textContent('#reply'), 'One moment…');
+    assert.equal(await page.locator('#character.speaking').count(), 0);
+    allow();
+    await page.waitForSelector('#character.speaking');
+    assert.match(await page.textContent('#reply'), /It's/);
+    await page.waitForSelector('#mic[data-mode=idle]');
+    await page.waitForTimeout(600);
+    const standalone = detect();
+    await play('Athena.', 1);
+    assert.equal((await standalone).detected, true);
+    await page.waitForSelector('#mic[data-mode=listen]');
+    await play('What day is it?');
+    await page.waitForSelector('#character.speaking');
+    assert.match(await page.textContent('#reply'), /Today is/);
+    await page.click('#mic');
+    await page.click('#wakeToggle');
+    assert.equal(await page.evaluate(() => window.streams.some((d) => d.stream.active)), false);
+    assert.equal(asked.length, 2);
+    assert.deepEqual(errors, []);
+    console.log(
+      'Synthetic wake, inline request, name-only follow-up, delayed playback sync and microphone stop passed.'
+    );
+  }
 } finally {
   await browser.close();
   server.closeAllConnections();

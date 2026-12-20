@@ -1204,3 +1204,33 @@ dialog #notice {
     padding: 4px 6px;
   }
 }
+#voiceTrainer {
+  margin: 24px 0;
+  padding: 24px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: radial-gradient(ellipse at top, #7451ab42, transparent);
+}
+#calProgress {
+  display: flex;
+  gap: 9px;
+  justify-content: center;
+}
+#calProgress i {
+  height: 5px;
+  width: 26%;
+  border-radius: 5px;
+  background: #ffffff1f;
+}
+#calProgress i.done {
+  background: #8cf2d1;
+}
+#calVolume {
+  width: 80%;
+  height: 12px;
+  accent-color: #c4afff;
+}
+#calCount {
+  margin-bottom: 0;
+}

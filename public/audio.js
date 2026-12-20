@@ -59,7 +59,7 @@ export function rms(frame) {
   for (const v of frame) sum += v * v;
   return Math.sqrt(sum / frame.length);
 }
-export async function listen(onStart, standby) {
+export async function listen(onStart, standby, sensitivity = 0.014) {
   if (!navigator.mediaDevices?.getUserMedia || !context.audioWorklet)
     throw new Error('Microphone capture needs a supported browser on localhost or HTTPS.');
   const current = version;
@@ -91,7 +91,7 @@ export async function listen(onStart, standby) {
         level(loud * 8);
         input.push(data);
         duration += seconds;
-        if (loud > 0.014) {
+        if (loud > sensitivity) {
           speech += seconds;
           silent = 0;
         } else silent += seconds;

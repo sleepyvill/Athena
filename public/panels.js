@@ -35,6 +35,7 @@ const check = (label, id, on) =>
   '<label><input type="checkbox" id="' + id + '" ' + (on ? 'checked' : '') + '>' + label + '</label>';
 const titles = {
   settings: 'Settings',
+  calibration: 'Voice calibration',
   history: 'Conversation',
   memory: 'Memory',
   insights: 'Insights',
@@ -91,6 +92,66 @@ export function renderPanel(name, s, ui) {
     if (s.owner) personal();
     return;
   }
+  if (name === 'calibration') {
+    html(`<p>Use your usual microphone and speaking distance. Start in silence, then say “Hey Athena” three times, once at each prompt.</p>
+      <section id="voiceTrainer">
+        <div id="calProgress" aria-label="Calibration progress"><i></i><i></i><i></i></div>
+        <h3 id="calPrompt" role="status">Ready to calibrate</h3>
+        <meter id="calVolume" min="0" max="1" value="0" aria-label="Microphone level"></meter>
+        <p id="calCount">0 of 3 samples</p>
+      </section>
+      ${wide('recordVoice', icon('mic') + ' Start calibration')}
+      ${wide('calBack', 'Back to settings', false)}
+      <p>Only a sound pattern for “Hey Athena” is saved in this browser. Recordings are discarded. It helps with pronunciation and volume. It cannot verify identity or prevent someone else from waking Athena.</p>
+      ${ui.calibrated() ? wide('forgetVoice', 'Delete calibration', false) : ''}`);
+    click('#calBack', () => open('settings'));
+    if ($('#forgetVoice'))
+      click('#forgetVoice', () => {
+        ui.forgetVoice();
+        open('settings');
+        notify('Voice pattern deleted.');
+      });
+    click('#recordVoice', async () => {
+      const signal = ui.panelSignal;
+      const prompt = $('#calPrompt'),
+        count = $('#calCount'),
+        meter = $('#calVolume'),
+        button = $('#recordVoice');
+      const steps = [...$('#calProgress').children];
+      function show(message, n, volume) {
+        if (prompt.textContent !== message) prompt.textContent = message;
+        const label = n + ' of 3 samples';
+        if (count.textContent !== label) count.textContent = label;
+        steps.forEach((el, i) => el.classList.toggle('done', i < n));
+        meter.value = Math.min(1, volume * 8);
+      }
+      show('Opening microphone…', 0, 0);
+      button.hidden = true;
+      if ($('#forgetVoice')) $('#forgetVoice').hidden = true;
+      $('#calBack').textContent = 'Cancel calibration';
+      try {
+        if (!(await ui.calibrate(signal, show)) || signal.aborted) return;
+        show('Voice calibrated', 3, 0);
+        $('#calBack').textContent = 'Back to settings';
+        button.hidden = false;
+        const enable = !['on', 'elsewhere', 'starting'].includes(ui.wakeStatus());
+        button.textContent = enable ? 'Enable “Hey Athena”' : 'Done';
+        button.onclick = () => {
+          if (enable) ui.toggleWake();
+          close();
+        };
+      } catch (e) {
+        if (signal.aborted) return;
+        show('Couldn’t finish calibration', 0, 0);
+        button.hidden = false;
+        button.textContent = 'Try again';
+        if ($('#forgetVoice')) $('#forgetVoice').hidden = false;
+        $('#calBack').textContent = 'Back to settings';
+        notify(e.message);
+      }
+    });
+    return;
+  }
   if (name === 'settings') {
     html(`<button class="wide" id="modelPage">${icon('cpu')}${escape(s.config.model)}${icon('chevron-right')}</button>
       ${wide('sharingPage', icon('eye') + ' Screen & camera' + icon('chevron-right'), false)}
@@ -106,6 +167,7 @@ export function renderPanel(name, s, ui) {
             '<p>Uses this microphone while Athena is open, including in the background. Short speech samples go to your PC for wake detection. Anyone nearby can wake Athena. Tap the green button on Home to stop.</p>'
           : '<p>Run npm run setup on the PC to add wake detection.</p>'
       }
+      ${s.engines.hearing ? wide('calibrateVoice', icon('audio-lines') + (ui.calibrated() ? ' Voice calibrated · Manage' : ' Calibrate my voice'), false) : ''}
       ${check('Keep listening after each reply', 'handsfree', localStorage.handsfree === 'yes')}
       <p>Starts after you tap the mic. Stop with the square, Esc, or by leaving the tab.</p>
       <button id="audioDevices" class="wide">${icon('headphones')} Choose audio devices</button>
@@ -192,6 +254,7 @@ export function renderPanel(name, s, ui) {
       };
     };
     $('#fps').onchange = (e) => setMotion(e.target.value);
+    if ($('#calibrateVoice')) click('#calibrateVoice', () => open('calibration'));
     if ($('#wakeSetting')) $('#wakeSetting').onchange = ui.toggleWake;
     if ($('#focusNow'))
       $('#focusNow').textContent = $('#breakStatus').hidden ? 'Paused' : $('#breakStatus').title;
@@ -231,6 +294,7 @@ export function renderPanel(name, s, ui) {
       for (const el of target.querySelectorAll('#audioMenus select'))
         el.onchange = () => {
           localStorage[el.id] = el.value;
+          if (el.id === 'micId') ui.changeMic();
         };
     });
     if (s.owner) {
