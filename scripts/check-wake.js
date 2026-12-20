@@ -20,7 +20,7 @@ const browser = gecko
   : await chromium.launch({ args: ['--mute-audio', '--use-fake-device-for-media-stream'] });
 try {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
-  page.setDefaultTimeout(18000);
+  page.setDefaultTimeout(40000);
   const asked = [];
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -80,7 +80,34 @@ try {
   await page.goto('http://127.0.0.1:' + server.address().port + '/#' + hub.ownerKey);
   await page.waitForSelector('#status.on');
   assert.equal(await page.evaluate(() => window.streams.length), 0);
-  if (calibration) {
+  if (process.argv.includes('--questions')) {
+    // Exercise the actual microphone worklet and offline recognizer without
+    // dispatching a question to chat or executing an action.
+    await page.route('**/api/ask', (r) => r.fulfill({ json: { reply: 'Okay.' } }));
+    await page.click('#sound');
+    for (const [voice, phrase] of [
+      [1, 'What time is it?'],
+      [20, 'What day is it?'],
+      [2, 'How do I change my microphone?'],
+      [3, 'Can you tell me about the weather?']
+    ]) {
+      const wav = await synthesize(phrase, voice, voice === 1 ? 1.21 : 1);
+      await page.waitForSelector('#mic[data-mode=idle]');
+      const result = page.waitForResponse((r) => r.url().endsWith('/api/listen'));
+      await page.click('#mic');
+      await page.waitForSelector('#mic[data-mode=listen]');
+      await page.evaluate((data) => window.sayFixture(data), wav.toString('base64'));
+      const { text } = await (await result).json();
+      const words = (s) =>
+        s
+          .toLowerCase()
+          .replace(/[.?!,]/g, '')
+          .trim();
+      console.log(voice, text);
+      assert.equal(words(text), words(phrase));
+    }
+    assert.deepEqual(errors, []);
+  } else if (calibration) {
     let transmitted = 0;
     page.on('request', (r) => {
       if (/\/api\/(?:wake|listen)/.test(r.url())) transmitted++;

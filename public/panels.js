@@ -226,7 +226,11 @@ export function renderPanel(name, s, ui) {
       <h3>Local engines</h3>
       ${Object.entries({
         chat: 'Qwen3 · conversation',
-        hearing: 'Whisper · microphone',
+        hearing: s.engines.parakeet
+          ? 'Parakeet · English microphone'
+          : s.engines.parakeet === false
+            ? 'Whisper · English microphone'
+            : 'Local English microphone',
         speech: 'Kokoro · speech',
         vision: 'SmolVLM · vision'
       })

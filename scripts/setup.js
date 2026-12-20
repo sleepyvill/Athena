@@ -12,6 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import {
   available,
+  hasParakeet,
+  parakeetName,
   models,
   chatFile,
   visionName,
@@ -79,11 +81,11 @@ async function speech(name, category, digest) {
   run('tar', ['-xf', src, '-C', models]);
   rmSync(src);
 }
-if (!available().hearing)
+if (!hasParakeet())
   await speech(
-    'sherpa-onnx-whisper-base.en',
+    parakeetName,
     'asr-models',
-    '475bc7052ce299c007f6d5d5407ba8601f819a2867f6eecee510ed17df581542'
+    '6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714'
   );
 if (!available().speech)
   await speech(

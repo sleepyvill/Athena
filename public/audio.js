@@ -73,23 +73,25 @@ export async function listen(onStart, standby, sensitivity = 0.014) {
   try {
     await context.audioWorklet.addModule('/capture.js');
     if (current !== version) return;
-    const input = [];
+    const input = [],
+      filtered = [];
     source = context.createMediaStreamSource(stream);
-    node = new AudioWorkletNode(context, 'recorder');
+    node = new AudioWorkletNode(context, 'recorder', { processorOptions: { command: true } });
     source.connect(node);
     node.connect(context.destination);
+    let speech = 0;
     const send = await new Promise((resolve) => {
       end = resolve;
       let duration = 0,
-        silent = 0,
-        speech = 0;
+        silent = 0;
       timer = setTimeout(() => end?.(true), 29000);
-      node.port.onmessage = ({ data }) => {
+      node.port.onmessage = ({ data: { filtered: data, speech: waveform } }) => {
         if (!end || version !== current) return;
         const loud = rms(data),
           seconds = data.length / context.sampleRate;
         level(loud * 8);
-        input.push(data);
+        filtered.push(data);
+        input.push(waveform);
         duration += seconds;
         if (loud > sensitivity) {
           speech += seconds;
@@ -101,7 +103,12 @@ export async function listen(onStart, standby, sensitivity = 0.014) {
       onStart();
     });
     if (!send) return;
-    return toPcm(input, context.sampleRate);
+    if (!speech) throw new Error('I heard only silence.');
+    // Leave context before the first phoneme even if speech started on mic open.
+    const words = toPcm(input, context.sampleRate);
+    const pcm = new Int16Array(words.length + 3200);
+    pcm.set(words, 3200);
+    return { pcm, pattern: toPcm(filtered, context.sampleRate) };
   } finally {
     end = null;
     clearTimeout(timer);

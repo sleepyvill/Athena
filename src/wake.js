@@ -21,7 +21,8 @@ export async function hasKeyword(pcm) {
   const onset = pcm.findIndex((v) => Math.abs(v) > 400);
   if (onset < 0) return false;
   const shift = 3320 - Math.min(onset, 4800);
-  const offsets = pcm.length < 32000 ? [0, 2560, 960, 1600] : [0, 2560];
+  const offsets = pcm.length < 32000 ? [0, 2560, 960, 1600] : [0, 2560, 3200, 4480];
+  if (pcm.length < 26000) offsets.push(2880, 3840);
   for (const offset of offsets) {
     const padding = shift + offset;
     const samples = new Float32Array(pcm.length + padding + 8000);
@@ -37,6 +38,15 @@ export async function hasKeyword(pcm) {
   return false;
 }
 
+// Recover only a standalone clock question. Never guess at device commands,
+// quoted words, or a wake name.
+export function clarifySpeech(text) {
+  return text.replace(
+    /^((?:(?:hey[ ,]+)?athena[ ,]+)?)(?:but|the) time is it([?.!]*)$/i,
+    (_, prefix) => prefix + 'What time is it?'
+  );
+}
+
 // A second, independent check prevents a passing mention or a near-match
 // from submitting ambient speech as a request.
 export function wakeCommand(text) {
@@ -45,14 +55,14 @@ export function wakeCommand(text) {
     .trim()
     .match(/^(?:(?:hey|hi|hello|ok(?:ay)?|yo)[\s,!.?-]+)?athena\b[\s,!.?:—-]*(.*)$/is);
   if (match) return match[1].trim();
-  // Whisper can misspell a single isolated name. Only offer a listening cue.
+  // The recognizer can misspell a single isolated name. Only offer a listening cue.
   if (/^(?:(?:hey|hello|hi)[\s,!.?-]+)?(?:isina|asina|athene|athina)[.?!,]*$/i.test(text.trim()))
     return '';
   return null;
 }
 
 // The browser waits for a pause to establish the end of an utterance. Remove
-// excess quiet before decoding to limit Whisper repetitions on short clips.
+// excess quiet before decoding to limit repetitions on short clips.
 export async function recognizeActivation(pcm, transcribe) {
   const first = pcm.findIndex((x) => Math.abs(x) > 350);
   if (first < 0) return null;

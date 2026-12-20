@@ -54,6 +54,7 @@ class Recorder extends AudioWorkletProcessor {
     super();
     // The calibration screen explicitly asks for a room sample. In normal
     // use, take the quietest spectrum at startup so early speech is preserved.
+    if (options.processorOptions?.command) this.command = new Float32Array(size);
     this.calibration = !!options.processorOptions?.calibration;
     this.warmup = Math.ceil((sampleRate * (this.calibration ? 0.64 : 0.22)) / hop);
     this.noise.fill(Infinity);
@@ -63,15 +64,17 @@ class Recorder extends AudioWorkletProcessor {
     for (let i = 0; i < size; i++) real[i] = input[i] * windowFn[i];
     imag.fill(0);
     transform(real, imag, false);
-    this.count++;
+    // Browsers can deliver silent buffers while the microphone starts. A zero
+    // minimum would make steady fan noise look like speech for several seconds.
+    if (this.count || input.some((x) => Math.abs(x) > 1e-7)) this.count++;
     for (let i = 0; i <= hop; i++) {
       const energy = real[i] * real[i] + imag[i] * imag[i];
       const smooth = (power[i] = 0.68 * power[i] + 0.32 * energy);
-      if (this.count <= this.warmup) {
+      if (this.count > 0 && this.count <= this.warmup) {
         if (this.calibration)
           noise[i] = this.count === 1 ? energy : noise[i] + (energy - noise[i]) / this.count;
         else if (this.count >= 3) noise[i] = Math.min(noise[i], smooth);
-      } else {
+      } else if (this.count) {
         // Follow falling noise promptly, rising noise slowly. Limit the
         // influence of strong speech peaks on the background estimate.
         const floor = Math.max(noise[i], 0.000003);
@@ -91,11 +94,20 @@ class Recorder extends AudioWorkletProcessor {
     }
     transform(real, imag, true);
     for (let i = 0; i < hop; i++) {
-      this.samples[this.offset++] = overlap[i] + (real[i] * windowFn[i]) / size;
+      const clean = overlap[i] + (real[i] * windowFn[i]) / size;
+      // Keep a gentler mix for dictation. The browser already suppresses noise.
+      // During startup even the first syllable can become part of the noise estimate.
+      if (this.command) {
+        const keep = this.count <= this.warmup ? 0.8 : 0.32;
+        this.command[this.offset] = clean + keep * (input[i] - clean);
+      }
+      this.samples[this.offset++] = clean;
       overlap[i] = (real[i + hop] * windowFn[i + hop]) / size;
     }
     if (this.offset === this.samples.length) {
-      this.port.postMessage(this.samples);
+      this.port.postMessage(
+        this.command ? { filtered: this.samples, speech: this.command } : this.samples
+      );
       this.offset = 0;
     }
     input.copyWithin(0, hop);

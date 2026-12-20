@@ -356,7 +356,7 @@ async function startListening(fromWake = false) {
   const c = ++cycle;
   setMode('wait', 'Opening microphone…');
   try {
-    const pcm = await audio.listen(
+    const recording = await audio.listen(
       () => {
         if (fromWake && !muted) audio.cue();
         say('I’m listening.');
@@ -365,16 +365,17 @@ async function startListening(fromWake = false) {
       standby.stream(),
       voiceProfile()?.sensitivity
     );
-    if (!pcm || c !== cycle) return;
+    if (!recording || c !== cycle) return;
+    const { pcm, pattern } = recording;
     say('Just a moment…');
     setMode('wait', 'Transcribing on your PC');
-    if (!fromWake && personalMatch(pcm)) return startListening(true);
+    if (!fromWake && personalMatch(pattern)) return startListening(true);
     const { text } = await request('listen', pcm);
     if (c !== cycle) return;
     if (!fromWake && /^(?:(?:hey|hello|hi)[, ]+)?athena[.!?,]*$/i.test(text.trim()))
       return startListening(true);
     if (!fromWake && /^he had been there[.!?,]*$/i.test(text.trim())) {
-      const { detected } = pcm.length <= 56000 ? await request('wake', pcm) : {};
+      const { detected } = pattern.length <= 56000 ? await request('wake', pattern) : {};
       if (c !== cycle) return;
       if (detected) return startListening(true);
       throw new Error(

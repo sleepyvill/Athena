@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHub } from '../src/hub.js';
-import { wakeCommand } from '../src/wake.js';
+import { wakeCommand, clarifySpeech } from '../src/wake.js';
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'athena-break-'));
@@ -133,24 +133,27 @@ test('microphone filter attenuates steady noise by at least 20 dB and preserves 
   for (const sampleRate of [44100, 48000])
     for (const calibration of [false, true]) {
       let Recorder;
-      const frames = [];
+      const frames = [],
+        speech = [];
       vm.runInNewContext(readFileSync('public/capture.js', 'utf8'), {
         sampleRate,
         registerProcessor: (name, ctor) => (Recorder = ctor),
         AudioWorkletProcessor: class {
           port = {
             postMessage(data) {
-              frames.push(data.slice());
+              frames.push((data.filtered ?? data).slice());
+              if (data.speech) speech.push(data.speech.slice());
             }
           };
         }
       });
-      const w = new Recorder({ processorOptions: { calibration } });
+      const w = new Recorder({ processorOptions: { calibration, command: !calibration } });
       // Simulate fan hum and hiss with a short swept tone in the speech band.
       let seed = 51;
       const signal = Float32Array.from({ length: sampleRate * 4 }, (_, i) => {
         seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
         const t = i / sampleRate;
+        if (t < 0.12) return 0; // Silent startup buffers from the browser.
         return (
           0.045 * Math.sin(2 * Math.PI * 180 * t) +
           0.024 * (seed / 2147483648 - 1) +
@@ -164,7 +167,26 @@ test('microphone filter attenuates steady noise by at least 20 dB and preserves 
         return Math.sqrt(s.reduce((n, v) => n + v * v, 0) / s.length);
       }
 
+      if (!calibration) {
+        const words = Float32Array.from(speech.flatMap((f) => [...f]));
+        assert.equal(words.length, result.length);
+        // A sound present at startup should survive in the transcription mix.
+        assert.ok(rms(words, 0.16, 0.21) > rms(signal, 0.16, 0.21) * 0.7);
+        assert.ok(rms(words, 0.9, 1.7) < rms(signal, 0.9, 1.7) * 0.5);
+      }
       assert.ok(rms(result, 0.9, 1.7) < rms(signal, 0.9, 1.7) * 0.1);
       assert.ok(Math.abs(rms(result, 2.1, 2.55) - 0.12 / Math.SQRT2) < 0.01);
     }
+});
+
+test('speech corrections are restricted to standalone time questions', () => {
+  assert.equal(clarifySpeech('But time is it.'), 'What time is it?');
+  assert.equal(clarifySpeech('Hey Athena, the time is it?'), 'Hey Athena, What time is it?');
+  for (const other of [
+    'I said but time is it.',
+    'The time is it for us?',
+    'Turn on the light',
+    'He had been there.'
+  ])
+    assert.equal(clarifySpeech(other), other);
 });

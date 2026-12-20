@@ -20,7 +20,7 @@ If your greeting is misheard, go to **Settings → Calibrate my voice → Start 
 
 Athena filters steady sounds like fan hum and hiss locally during calibration, wake listening and voice input. Nearby conversations and sudden noises can still interfere. If you calibrated before this update, retrain once so the saved pattern matches the filtered audio.
 
-Athena compares the rhythm and frequency patterns of the greeting with your samples. The calibration adjusts voice detection sensitivity and provides an extra way to recognize the standalone phrase, including when you tap the mic first. Full questions use the regular speech recognizer. This is not speaker authentication. A similar voice or recording can also wake Athena.
+Athena compares the rhythm and frequency patterns of the greeting with your samples. The calibration adjusts voice detection sensitivity and provides an extra way to recognize the standalone phrase, including when you tap the mic first. Full questions use a separate English speech recognizer. It receives a gentler noise filter to preserve soft consonants, especially at the start of a question. Calibration does not train this model on your accent. This is not speaker authentication. A similar voice or recording can also wake Athena.
 
 Only the most recent microphone calibration is kept, in this browser’s local storage. Calibration audio is processed in the browser and discarded. To retrain or delete the pattern, open **Settings → Voice calibrated · Manage**. If you switch microphone inputs, recalibrate for the new microphone.
 
@@ -28,7 +28,7 @@ Only the most recent microphone calibration is kept, in this browser’s local s
 
 The wake setting belongs to this browser. Athena tries to resume when you reopen the page. A suspended tab, a locked phone, an audio policy or a revoked microphone permission can require another tap. Keep a tab open for wake listening. The microphone indicator stays visible while enabled. The speaker icon controls reply audio separately.
 
-The browser detects speech and sends up to the opening three seconds of each candidate to the PC for [Sherpa-ONNX keyword spotting](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html). Only after a potential match does Whisper transcribe the utterance on the PC. The transcript must start with an invocation to submit a question. Other conversations are discarded. No audio files are saved. An accepted request follows normal chat, memory and device permissions. Background media and other speakers may trigger it. Wake detection pauses during replies and settings. Silence, accents, microphone levels and background noise affect recognition.
+The browser detects speech and sends up to the opening three seconds of each candidate to the PC for [Sherpa-ONNX keyword spotting](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html). Only after a potential match does the local speech recognizer transcribe the utterance on the PC. The transcript must start with an invocation to submit a question. Other conversations are discarded. No audio files are saved. An accepted request follows normal chat, memory and device permissions. Background media and other speakers may trigger it. Wake detection pauses during replies and settings. Silence, accents, microphone levels and background noise affect recognition.
 
 With voice enabled, the first short phrase starts playing as the next is prepared. The answer appears at the start of playback. Model loading and synthesis can still take time. Muted replies and approval prompts appear immediately. A voice failure leaves the text available.
 
@@ -89,7 +89,7 @@ One clock runs across browsers, even when no page is open. Missed intervals do n
 
 ## Models and APIs
 
-The supplied setup installs [Qwen3 4B Instruct](https://ollama.com/library/qwen3:4b-instruct), Whisper Base English, a [Sherpa-ONNX keyword spotter](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html), [Kokoro](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/kokoro.html) and SmolVLM 500M. No paid account is needed for these local models. Images, transcription and voice synthesis stay on the host regardless of chat model. The local chat engine tries GPU acceleration and releases the model after five minutes idle. Set `ATHENA_GPU=off` in `.local/.env` to use CPU chat.
+The supplied setup installs [Qwen3 4B Instruct](https://ollama.com/library/qwen3:4b-instruct), [NVIDIA Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) for English recognition (Sherpa-ONNX int8 export, CC BY 4.0), a [Sherpa-ONNX keyword spotter](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html), [Kokoro](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/kokoro.html) and SmolVLM 500M. No paid account is needed for these local models. Images, transcription and voice synthesis stay on the host regardless of chat model. The local chat engine tries GPU acceleration and releases the model after five minutes idle. Set `ATHENA_GPU=off` in `.local/.env` to use CPU chat.
 
 Choose an installed provider, enter a model ID accepted by that provider and use **Use model**. A remote provider receives chat text and saved context and may charge for requests. You can enter a key on your PC or use the indicated environment variable in `.local/.env`. Restart Athena after changing that file.
 
@@ -155,6 +155,8 @@ Use supported smart lighting and onboard LEDs for experiments. Do not connect ha
 
 ## Installing on another computer
 
+Existing installations with Whisper Base English can still run. To upgrade speech recognition, run `npm run setup` and restart Athena. The Parakeet download is about 482 MB. Check **Settings → Local engines** for Parakeet.
+
 Use Node.js 22.14 or later, npm, curl and tar with bzip2 support. Allow about 5 GB of disk space and additional working room for downloads. These commands install dependencies and fetch checksum-pinned models into `models/`.
 
 ```sh
@@ -177,6 +179,7 @@ npm run test:browser
 npm run test:wake
 npm run test:wake -- --calibration
 npm run test:wake -- --calibration --noise
+npm run test:wake -- --questions --noise
 ```
 
 The wake test uses a synthetic microphone, local keyword recognition and local speech models. It checks both wake styles, a delayed voice response and microphone release. For Firefox coverage, run `npx playwright install firefox` and `TEST_BROWSER=firefox npm run test:browser`. Use the same environment variable for the wake test. The Linux desktop test `python3 test/desktop_fixture.py` uses GTK Broadway, a private D-Bus session, simulated permission responses and GStreamer test video. It requires `broadwayd`, `dbus-run-session` and `videotestsrc`.

@@ -22,10 +22,24 @@ export function detector(rate, request, trigger, failed) {
     frames = [];
     duration = quiet = voiced = 0;
   }
+  function recording(channel) {
+    return toPcm(
+      frames.map((f) => f[channel]),
+      rate
+    );
+  }
   function check() {
     const controller = new AbortController();
     probe = controller;
-    const lookup = request('wake', toPcm(frames, rate), controller.signal);
+    const clean = recording('frame');
+    // A short name has little context. Try a second mix if strong suppression
+    // obscured the consonants. Both keyword and transcript must still agree.
+    let name;
+    if (clean.length < 32000) {
+      const words = recording('words');
+      name = Int16Array.from(clean, (sample, i) => (3 * sample + words[i]) / 4);
+    }
+    const lookup = request('wake', clean, controller.signal).then((result) => ({ ...result, name }));
     // Settle failure immediately even when speech continues for several seconds.
     lookup.then(
       ({ detected }) => {
@@ -40,9 +54,11 @@ export function detector(rate, request, trigger, failed) {
   async function finish(candidate, controller) {
     checking = true;
     try {
-      const { detected } = await candidate;
+      const { detected, name } = await candidate;
       if (controller !== probe || !detected) return;
-      const { text } = await request('listen?activation=1', toPcm(frames, rate), controller.signal);
+      let { text } = await request('listen?activation=1', name ?? recording('words'), controller.signal);
+      if (name && text === null && controller === probe)
+        ({ text } = await request('listen?activation=1', recording('words'), controller.signal));
       if (controller === probe && typeof text === 'string') trigger(text);
     } catch (error) {
       if (controller === probe) failed(error);
@@ -51,21 +67,21 @@ export function detector(rate, request, trigger, failed) {
     }
   }
   let candidate;
-  function push(frame) {
+  function push(frame, words = frame) {
     if (checking) return;
     const volume = rms(frame);
     const speech = volume > Math.max(sensitivity, Math.min(0.045, floor * 3));
     if (!frames.length && !speech) {
       floor = floor * 0.97 + volume * 0.03;
       if (pre.length >= before) pre.shift();
-      pre.push(frame);
+      pre.push({ frame, words });
       return;
     }
     if (!frames.length) {
       frames = pre;
       pre = [];
     }
-    frames.push(frame);
+    frames.push({ frame, words });
     duration += seconds;
     if (speech) {
       quiet = 0;
@@ -78,7 +94,7 @@ export function detector(rate, request, trigger, failed) {
     }
     // A calibrated standalone call opens a fresh listening turn only.
     // Never submit these samples as a command.
-    if (done && !probe && voiceProfile() && personalMatch(toPcm(frames, rate))) {
+    if (done && !probe && voiceProfile() && personalMatch(recording('frame'))) {
       reset();
       trigger('');
       return;
@@ -156,7 +172,9 @@ export function wakeListener({ request, trigger, allowed, render, notify }) {
       session.stream = stream;
       stream.getAudioTracks()[0].onended = () =>
         fail(new Error('Microphone disconnected. Tap to resume.'));
-      const node = (session.node = new AudioWorkletNode(context, 'recorder'));
+      const node = (session.node = new AudioWorkletNode(context, 'recorder', {
+        processorOptions: { command: true }
+      }));
       session.source = context.createMediaStreamSource(stream);
       session.detector = detector(
         context.sampleRate,
@@ -168,7 +186,7 @@ export function wakeListener({ request, trigger, allowed, render, notify }) {
       );
       node.port.onmessage = ({ data }) => {
         if (active !== session || !allowed() || performance.now() < cooldown) return;
-        session.detector.push(data);
+        session.detector.push(data.filtered, data.speech);
       };
       context.addEventListener(
         'statechange',

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, chmodSync } from 'node:fs';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { join, isAbsolute } from 'node:path';
-import { available, hasVision, hasWake } from './paths.js';
+import { available, hasVision, hasWake, hasParakeet } from './paths.js';
 import { createBreaks, matchesGame } from './breaks.js';
 import { route, scopes, deviceAction } from './commands.js';
 import { check, createDevice, normalize, ports, InputError } from './devices.js';
@@ -99,7 +99,7 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       history: owner ? db.history : db.history.filter((t) => !t.personal),
       memories: db.memories,
       config: { provider, model, cloud: Boolean(providers[provider].env) },
-      engines: { ...available(), vision: hasVision(), wake: hasWake() },
+      engines: { ...available(), parakeet: hasParakeet(), vision: hasVision(), wake: hasWake() },
       devices: visibleDevices(id).map(({ id, type, name, mode, shared }) => ({
         id,
         type,

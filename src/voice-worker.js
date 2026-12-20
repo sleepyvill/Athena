@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { pronounce } from './pronounce.js';
-import { hasKeyword } from './wake.js';
+import { hasKeyword, clarifySpeech } from './wake.js';
 import { join } from 'node:path';
-import { kokoro, whisper, available } from './paths.js';
+import { kokoro, whisper, available, hasParakeet, parakeetFiles } from './paths.js';
 
 // Keep one engine per direction. Do not run two decodes on the same native handle.
 let synthesizer, recognizer, dictionary;
@@ -16,30 +16,41 @@ function serialize(operation) {
 }
 
 export const transcribe = serialize(async (pcm, sampleRate = 16000) => {
-  if (!available().hearing) throw new Error('Whisper is missing. Run npm run setup on the host.');
+  if (!available().hearing)
+    throw new Error('Speech recognition is missing. Run npm run setup on the host.');
   const { default: sherpa } = await import('sherpa-onnx-node');
-  recognizer ??= await sherpa.OfflineRecognizer.createAsync({
-    featConfig: { sampleRate: 16000, featureDim: 80 },
-    modelConfig: {
-      whisper: {
-        encoder: join(whisper, 'base.en-encoder.int8.onnx'),
-        decoder: join(whisper, 'base.en-decoder.int8.onnx'),
-        language: 'en',
-        task: 'transcribe'
-      },
-      tokens: join(whisper, 'base.en-tokens.txt'),
-      numThreads: 4,
-      provider: 'cpu'
-    }
-  });
+  const { tokens, ...transducer } = parakeetFiles;
+  recognizer ??= await sherpa.OfflineRecognizer.createAsync(
+    hasParakeet()
+      ? {
+          featConfig: { sampleRate: 16000, featureDim: 128 },
+          modelConfig: { transducer, tokens, numThreads: 4, provider: 'cpu' }
+        }
+      : {
+          featConfig: { sampleRate: 16000, featureDim: 80 },
+          modelConfig: {
+            whisper: {
+              encoder: join(whisper, 'base.en-encoder.int8.onnx'),
+              decoder: join(whisper, 'base.en-decoder.int8.onnx'),
+              language: 'en',
+              task: 'transcribe'
+            },
+            tokens: join(whisper, 'base.en-tokens.txt'),
+            numThreads: 4,
+            provider: 'cpu'
+          }
+        }
+  );
   const stream = recognizer.createStream();
   const samples = Float32Array.from(pcm, (x) => x / 32768);
   stream.acceptWaveform({ samples, sampleRate });
   const result = await recognizer.decodeAsync(stream);
-  return result.text
-    .replace(/\s*\/\/+\s*$/, '')
-    .trim()
-    .replace(/^\[.*\]$/, '');
+  return clarifySpeech(
+    result.text
+      .replace(/\s*\/\/+\s*$/, '')
+      .trim()
+      .replace(/^\[.*\]$/, '')
+  );
 });
 
 export const synthesize = serialize(async (text, voice = 3, speed = 1) => {
