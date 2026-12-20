@@ -1,0 +1,117 @@
+import { strict as assert } from 'node:assert';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createServer } from 'node:http';
+import { chromium, firefox } from 'playwright';
+import { createHub } from '../src/hub.js';
+import { handler } from '../src/server.js';
+import { synthesize, closeVoice } from '../src/voice.js';
+
+const tmp = mkdtempSync(join(tmpdir(), 'athena-wake-'));
+const hub = createHub(tmp, '', { foreground: async () => 'Code.exe' });
+const server = createServer(handler(hub));
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const gecko = process.env.TEST_BROWSER === 'firefox';
+const browser = gecko
+  ? await firefox.launch({
+      firefoxUserPrefs: { 'media.volume_scale': '0.0', 'media.navigator.streams.fake': true }
+    })
+  : await chromium.launch({ args: ['--mute-audio', '--use-fake-device-for-media-stream'] });
+try {
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  page.setDefaultTimeout(18000);
+  const asked = [];
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/ask')) asked.push(r.postDataJSON().text);
+  });
+  // Only locally synthesized WAVs enter this test graph. Never touch a physical mic.
+  await page.addInitScript(() => {
+    window.streams = [];
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = (window.testAudio ??= new AudioContext());
+      await ctx.resume();
+      const dest = ctx.createMediaStreamDestination();
+      // Keep the mic clock running through pauses, including Firefox's silent graph optimization.
+      const ambient = ctx.createConstantSource();
+      ambient.offset.value = 0.00001;
+      ambient.connect(dest);
+      ambient.start();
+      window.streams.push(dest);
+      return dest.stream;
+    };
+    window.sayFixture = async (b64) => {
+      const ctx = window.testAudio;
+      const wav = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const source = ctx.createBufferSource();
+      source.buffer = await ctx.decodeAudioData(wav.buffer);
+      for (const dest of window.streams) if (dest.stream.active) source.connect(dest);
+      await new Promise((resolve) => {
+        source.onended = resolve;
+        source.start(ctx.currentTime + 0.15);
+      });
+    };
+  });
+  const play = async (phrase, voice = 3) => {
+    const wav = await synthesize(phrase, voice);
+    await page.evaluate((data) => window.sayFixture(data), wav.toString('base64'));
+  };
+  await page.goto('http://127.0.0.1:' + server.address().port + '/#' + hub.ownerKey);
+  await page.waitForSelector('#status.on');
+  assert.equal(await page.evaluate(() => window.streams.length), 0);
+  await page.click('#wakeToggle');
+  await page.waitForSelector('#wakeToggle[data-state=on]');
+  const detect = () => page.waitForResponse((r) => r.url().endsWith('/api/wake')).then((r) => r.json());
+  const reject = detect();
+  await play('What do you think of that?');
+  await reject;
+  await page.waitForTimeout(700);
+  assert.deepEqual(asked, []);
+  let allow;
+  const gate = new Promise((resolve) => (allow = resolve));
+  await page.route(
+    '**/api/speak',
+    async (route) => {
+      await gate;
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  const heard = detect();
+  await play('Hey Athena, what time is it?');
+  assert.equal((await heard).detected, true);
+  await page.waitForSelector('#mic[data-mode=speak]');
+  assert.match(asked[0], /what time is it/i);
+  assert.doesNotMatch(asked[0], /athena/i);
+  await page.waitForTimeout(400);
+  assert.equal(await page.textContent('#reply'), 'One moment…');
+  assert.equal(await page.locator('#character.speaking').count(), 0);
+  allow();
+  await page.waitForSelector('#character.speaking');
+  assert.match(await page.textContent('#reply'), /It's/);
+  await page.waitForSelector('#mic[data-mode=idle]');
+  await page.waitForTimeout(600);
+  const standalone = detect();
+  await play('Athena.', 1);
+  assert.equal((await standalone).detected, true);
+  await page.waitForSelector('#mic[data-mode=listen]');
+  await play('What day is it?');
+  await page.waitForSelector('#character.speaking');
+  assert.match(await page.textContent('#reply'), /Today is/);
+  await page.click('#mic');
+  await page.click('#wakeToggle');
+  assert.equal(await page.evaluate(() => window.streams.some((d) => d.stream.active)), false);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(errors, []);
+  console.log(
+    'Synthetic wake, inline request, name-only follow-up, delayed playback sync and microphone stop passed.'
+  );
+} finally {
+  await browser.close();
+  server.closeAllConnections();
+  server.close();
+  closeVoice();
+  rmSync(tmp, { recursive: true, force: true });
+}

@@ -1,0 +1,483 @@
+import { attachChoices } from './choices.js';
+import * as audio from './audio.js';
+import { renderPanel } from './panels.js';
+import { monitor } from './monitor.js';
+import { wakeListener } from './wake.js';
+
+const $ = (selector) => document.querySelector(selector);
+const icon = (name) => '<svg aria-hidden="true"><use href="/icons.svg#' + name + '"/></svg>';
+const ui = {
+  $,
+  icon,
+  request,
+  notify,
+  refresh,
+  open,
+  close,
+  preview,
+  toggleWake,
+  wakeStatus: () => standby.status(),
+  submit,
+  quit: async () => {
+    standby.stop();
+    cancel();
+    awareness.stop();
+    await request('quit');
+    awareness.sync();
+    close();
+    connection(false);
+    say('Athena is offline.');
+    $('#hint').textContent = 'Open Athena on your PC to reconnect';
+  }
+};
+let auth = localStorage.athenaKey || '';
+const hash = location.hash.slice(1);
+if (/^[0-9a-f]{64}$/.test(hash)) {
+  auth = hash;
+  history.replaceState({}, '', location.pathname);
+}
+let state,
+  panel,
+  ticket,
+  mode = 'idle',
+  cycle = 0,
+  noticeTimeout,
+  continuous = false;
+let waitingReply;
+let muted = localStorage.muted === 'yes';
+const awareness = monitor(ui);
+const idle = () =>
+  !!state && !panel && mode === 'idle' && !ticket && $('#status').classList.contains('on');
+const standby = wakeListener({
+  request,
+  notify,
+  allowed: idle,
+  render(status) {
+    const button = $('#wakeToggle');
+    button.dataset.state = status;
+    button.setAttribute('aria-pressed', String(status === 'on'));
+    const name = {
+      on: '“Hey Athena” on',
+      off: 'Enable “Hey Athena”',
+      starting: 'Starting mic…',
+      paused: 'Resume “Hey Athena”',
+      elsewhere: 'Mic in another tab'
+    }[status];
+    button.querySelector('span').textContent = name;
+    button.title =
+      status === 'on'
+        ? 'Stop listening for “Athena” on this device'
+        : 'Use this microphone for local wake detection while the page is open';
+    if ($('#wakeSetting')) $('#wakeSetting').checked = ['on', 'starting', 'elsewhere'].includes(status);
+    if (mode === 'idle' && !ticket) $('#hint').textContent = idleHint();
+  },
+  trigger(text) {
+    continuous = localStorage.handsfree === 'yes';
+    if (text) submit('ask', { text, voice: true, wake: true }, text);
+    else startListening(true);
+  }
+});
+function idleHint() {
+  return standby.status() === 'on' ? 'Say “Athena” or tap the mic' : 'Tap the mic to talk';
+}
+function toggleWake() {
+  if (['on', 'starting', 'elsewhere'].includes(standby.status())) {
+    if (mode === 'listen') cancel();
+    continuous = false;
+    standby.stop(true);
+  } else standby.start(true);
+}
+$('#wakeToggle').onclick = toggleWake;
+window.addEventListener('storage', (e) => {
+  if (e.key === 'wakeWord' && !e.newValue) standby.stop();
+});
+$('#breakStatus').onclick = () => {
+  open('settings');
+  $('#breakOptions')?.scrollIntoView({ block: 'center' });
+};
+let claiming = false;
+async function focusStatus(focus) {
+  const button = $('#breakStatus');
+  button.hidden = !focus?.enabled;
+  if (!focus?.enabled || !state) return;
+  const title =
+    (focus.activity || 'Waiting for activity') +
+    ' · ' +
+    focus.elapsed +
+    ' of ' +
+    state.profile.minutes +
+    ' min';
+  button.title = title;
+  button.querySelector('span').textContent = (focus.activity || 'Breaks') + ' · ' + focus.elapsed + 'm';
+  if ($('#focusNow')) $('#focusNow').textContent = title;
+  if (!idle() || !focus.due || claiming) return;
+  claiming = true;
+  const c = cycle;
+  try {
+    const { reply } = await request('takeBreak', { id: focus.due });
+    if (reply && c === cycle && idle()) await present({ reply }, ++cycle);
+    else if (reply) notify(reply);
+  } finally {
+    claiming = false;
+  }
+}
+
+function notify(text) {
+  const el = $('#notice');
+  $('#drawer').open ? $('#drawer').prepend(el) : document.body.append(el);
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(noticeTimeout);
+  noticeTimeout = setTimeout(() => (el.hidden = true), 4800);
+}
+export async function request(op, body = {}, signal) {
+  const binary = body instanceof Int16Array || body instanceof Blob;
+  const r = await fetch('/api/' + op, {
+    method: 'POST',
+    signal,
+    headers: {
+      'Content-Type': binary ? 'application/octet-stream' : 'application/json',
+      'X-Athena': '1',
+      Authorization: 'Bearer ' + auth
+    },
+    body: binary ? body : JSON.stringify(body)
+  });
+  if (r.status === 401) {
+    waitingReply = undefined;
+    $('#breakStatus').hidden = $('#wakeToggle').hidden = true;
+    standby.stop();
+    const { phone } = await r.json();
+    state = null;
+    continuous = false;
+    cancel();
+    awareness.stop();
+    awareness.sync();
+    $('#status').classList.remove('on');
+    $('#status span').textContent = 'Locked';
+    open(phone ? 'pair' : 'unlock');
+    throw new Error('Connect to Athena first.');
+  }
+  if (!r.ok) {
+    const data = await r.json().catch(() => ({}));
+    throw new Error(data.error || 'Could not complete that request.');
+  }
+  return op === 'speak' ? r.arrayBuffer() : r.json();
+}
+function connection(on) {
+  if (!on && state) {
+    $('#breakStatus').hidden = $('#wakeToggle').hidden = true;
+    standby.stop();
+    cancel();
+    awareness.stop();
+  }
+  $('#status').classList.toggle('on', on);
+  $('#status span').textContent = on ? 'Online' : 'Offline';
+  $('#status').title = on ? 'Connected to your PC' : 'Start Athena on your PC';
+}
+async function refresh(force = false) {
+  const data = await request('state', { rev: force ? null : state?.rev });
+  connection(true);
+  awareness.sync(data.desktopVision);
+  const previous = state;
+  if (!data.same) state = data;
+  if (state) {
+    $('#wakeToggle').hidden = !state.engines.wake || !state.engines.hearing;
+    if (!$('#wakeToggle').hidden && standby.status() === 'off') standby.start();
+    focusStatus(data.focus).catch((e) => notify(e.message));
+  }
+  if (data.same) return;
+  const old = previous;
+  localStorage.athenaKey = auth;
+  const learning = state.learning;
+  $('#insights').hidden = !state.owner;
+  const prediction = learning?.predictions[0];
+  $('#insights span').textContent = prediction?.title || 'Insights';
+  $('#insights').classList.toggle('ready', !!prediction);
+  $('#insights').title = prediction?.reason || 'Activity and suggestions';
+  $('[data-panel=memory]').classList.toggle('learning', !!learning?.enabled);
+  $('[data-panel=memory]').title = learning?.enabled ? 'Automatic learning is on' : 'Memory';
+  $('#model').innerHTML =
+    icon(state.config.cloud ? 'cloud' : 'cpu') + '<span></span>' + icon('chevron-down');
+  $('#model span').textContent = state.config.model;
+  if (!old || (mode === 'idle' && !ticket && old.profile.name !== state.profile.name)) greet();
+  if (
+    panel === 'history' ||
+    panel === 'insights' ||
+    (panel === 'memory' &&
+      !$('#drawer input:focus') &&
+      !$('#drawer [id^=update-]') &&
+      !$('#f-text')?.value)
+  )
+    open(panel);
+}
+function greet() {
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  $('#dialogue').classList.remove('talking');
+  $('#reply').textContent = greeting + (state?.profile.name ? ', ' + state.profile.name : '') + '.';
+  $('#hint').textContent = idleHint();
+  $('#question').hidden = true;
+}
+function say(text, question = '') {
+  $('#dialogue').classList.add('talking');
+  $('#reply').textContent = text;
+  $('#reply').scrollTop = 0;
+  $('#question').textContent = question;
+  $('#question').hidden = !question;
+}
+function setMode(next, hint) {
+  if (next !== mode) standby.suspend();
+  mode = next;
+  $('#hint').textContent = next === 'idle' && !ticket ? idleHint() : hint;
+  const mic = $('#mic');
+  mic.dataset.mode = mode;
+  const idle = mode === 'idle';
+  mic.innerHTML = icon(idle ? 'mic' : mode === 'listen' ? 'audio-lines' : 'square');
+  mic.title = idle ? 'Start talking' : mode === 'listen' ? 'Finish speaking' : 'Stop';
+  mic.setAttribute('aria-label', mic.title);
+  mic.disabled = Boolean(ticket);
+  $('#send').disabled = !$('#message').value.trim() || !!ticket;
+}
+function cancel() {
+  waitingReply?.();
+  waitingReply = undefined;
+  cycle++;
+  continuous = false;
+  audio.silence();
+  setMode('idle', 'Tap the mic to talk');
+}
+async function preview(profile) {
+  cancel();
+  const c = cycle;
+  setMode('speak', 'Previewing voice…');
+  try {
+    await audio.play(
+      "I'm Athena. Take a breath. One thing at a time, and we'll get it done.",
+      profile,
+      request
+    );
+  } finally {
+    if (c === cycle) setMode('idle', 'Tap the mic to talk');
+  }
+}
+async function present(data, c, question = '') {
+  if (c !== cycle) return;
+  if (data.learned)
+    notify(
+      'Saved ' +
+        data.learned +
+        ' automatic ' +
+        (data.learned === 1 ? 'note' : 'notes') +
+        ' · Review in Memory'
+    );
+  if (data.localVision) notify('Answered on this PC with local visual context.');
+  if (data.localFallback) notify('Go limit reached. Qwen answered on this PC.');
+  ticket = data.approval ? data.ticket : null;
+  $('#approve').hidden = !ticket;
+  const reveal = () => {
+    if (c === cycle) say(data.reply, question);
+  };
+  if (ticket || muted) reveal();
+  if (ticket) {
+    continuous = false;
+    setMode('idle', 'Needs your permission');
+    return;
+  }
+  if (!muted) {
+    waitingReply = reveal;
+    setMode('speak', 'Preparing voice…');
+    try {
+      await audio.play(data.reply, state.profile, request, () => {
+        if (c !== cycle) return;
+        waitingReply = undefined;
+        reveal();
+        setMode('speak', 'Speaking · Tap to stop');
+      });
+      if (c === cycle && $('#reply').textContent !== data.reply) reveal();
+    } catch (e) {
+      reveal();
+      if (c === cycle) notify(e.message);
+    }
+  }
+  if (c !== cycle) return;
+  waitingReply = undefined;
+  setMode('idle', 'Tap the mic to talk');
+  if (continuous && !document.hidden && !panel)
+    setTimeout(() => {
+      if (c === cycle) startListening();
+    }, 400);
+}
+async function submit(op, body, question = '') {
+  if (!state || ticket) return;
+  waitingReply = undefined;
+  audio.wake();
+  audio.silence();
+  const c = ++cycle;
+  say('One moment…', question);
+  setMode('wait', 'Thinking · Tap to stop');
+  try {
+    const response = await request(op, body);
+    if (c === cycle) {
+      refresh().catch(() => {});
+      await present(response, c, question);
+    }
+  } catch (e) {
+    if (c === cycle) {
+      cancel();
+      say(e.message, question);
+    }
+  }
+}
+async function startListening(fromWake = false) {
+  if (!state || ticket) return;
+  audio.wake();
+  const c = ++cycle;
+  setMode('wait', 'Opening microphone…');
+  try {
+    const pcm = await audio.listen(() => {
+      if (fromWake && !muted) audio.cue();
+      say('I’m listening.');
+      setMode('listen', 'Pause or tap to send');
+    }, standby.stream());
+    if (!pcm || c !== cycle) return;
+    say('Just a moment…');
+    setMode('wait', 'Transcribing on your PC');
+    const { text } = await request('listen', pcm);
+    if (c !== cycle) return;
+    if (!text) throw new Error('I didn’t catch that. Tap the mic and try again.');
+    await submit('ask', { text, voice: true, wake: fromWake }, text);
+  } catch (e) {
+    if (c === cycle) {
+      cancel();
+      say(
+        e.name === 'NotAllowedError'
+          ? 'Allow microphone access in your browser to talk to me.'
+          : e.message
+      );
+    }
+  }
+}
+function open(name) {
+  if (!state && !['pair', 'unlock'].includes(name)) return;
+  $('#notice').hidden = true;
+  if (mode === 'listen') cancel();
+  standby.suspend();
+  continuous = false;
+  dismissChoices();
+  if (panel !== name) $('#drawer').scrollTop = 0;
+  panel = name;
+  $('#close').hidden = !state;
+  renderPanel(name, state, {
+    ...ui,
+    awareness,
+    login: async (key) => {
+      auth = key;
+      await refresh(true);
+      close();
+    }
+  });
+  if (!$('#drawer').open) {
+    $('#drawer').showModal();
+    $('#drawer').scrollTop = 0;
+  }
+}
+function close() {
+  if (!state) return;
+  if (mode === 'speak' && panel === 'settings') cancel();
+  dismissChoices();
+  $('#drawer').close();
+  panel = null;
+  document.body.append($('#notice'));
+  $('#panel').replaceChildren();
+}
+function sound() {
+  const btn = $('#sound');
+  btn.innerHTML = icon(muted ? 'volume-x' : 'volume-2');
+  btn.title = muted ? 'Enable voice' : 'Mute voice';
+  btn.setAttribute('aria-label', btn.title);
+}
+$('#sound').onclick = () => {
+  muted = !muted;
+  localStorage.muted = muted ? 'yes' : 'no';
+  if (muted && mode === 'speak') cancel();
+  if (!muted) audio.wake();
+  sound();
+};
+$('#mic').onclick = () => {
+  if (mode === 'listen') return audio.finish();
+  if (mode !== 'idle') return cancel();
+  continuous = localStorage.handsfree === 'yes';
+  startListening();
+};
+$('#message').oninput = () => ($('#send').disabled = !$('#message').value.trim() || !!ticket);
+$('#composer').onsubmit = (e) => {
+  e.preventDefault();
+  const text = $('#message').value.trim();
+  if (!text || ticket) return;
+  $('#message').value = '';
+  continuous = false;
+  submit('ask', { text }, text);
+};
+for (const allow of [true, false])
+  $(allow ? '#allow' : '#deny').onclick = () => {
+    const id = ticket;
+    ticket = null;
+    $('#approve').hidden = true;
+    submit('confirm', { ticket: id, allow }, $('#question').textContent);
+  };
+for (const el of document.querySelectorAll('[data-panel]')) el.onclick = () => open(el.dataset.panel);
+$('#drawer').oncancel = (e) => {
+  e.preventDefault();
+  close();
+};
+// A native select or keyboard activation may report (0, 0). Only a pointer
+// gesture that actually started on the modal backdrop can dismiss the drawer.
+const drawer = $('#drawer');
+const dismissChoices = attachChoices(drawer);
+let backdropPointer;
+function onBackdrop(e) {
+  if (e.target !== drawer) return false;
+  const { left, right, top, bottom } = drawer.getBoundingClientRect();
+  return e.clientX < left || e.clientX >= right || e.clientY < top || e.clientY >= bottom;
+}
+drawer.onpointerdown = (e) => {
+  backdropPointer = e.button === 0 && onBackdrop(e) ? e.pointerId : undefined;
+};
+drawer.onpointercancel = () => (backdropPointer = undefined);
+drawer.onpointerup = (e) => {
+  const dismiss = e.pointerId === backdropPointer && onBackdrop(e);
+  backdropPointer = undefined;
+  if (dismiss) close();
+};
+$('#close').onclick = close;
+for (const source of ['camera', 'screen'])
+  $('#' + source).onclick = () => {
+    if (awareness.active(source)) awareness.stop(source);
+    else open(source);
+  };
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !panel && !ticket) {
+    cancel();
+    greet();
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mode === 'listen') cancel();
+  if (!document.hidden && state) refresh().catch(() => connection(false));
+});
+window.addEventListener('pagehide', () => {
+  standby.stop();
+  cancel();
+  awareness.stop();
+});
+sound();
+setMode('idle', 'Tap the mic to talk');
+refresh(true).catch((e) => {
+  if (!panel) {
+    connection(false);
+    notify(e.message);
+  }
+});
+setInterval(() => {
+  if (!panel || state) refresh().catch(() => connection(false));
+}, 5500);

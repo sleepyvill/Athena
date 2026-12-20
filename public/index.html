@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0919" />
+    <title>Athena</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <div id="motion" aria-hidden="true"><canvas id="wave"></canvas></div>
+    <header>
+      <div class="brand"><img src="/mark.svg" alt="" />Athena</div>
+      <div id="status"><i></i><span>Connecting</span></div>
+      <button id="breakStatus" hidden aria-label="Automatic breaks">
+        <svg><use href="/icons.svg#timer"></use></svg><span></span>
+      </button>
+      <nav>
+        <button data-panel="memory" aria-label="Memory">
+          <svg><use href="/icons.svg#brain" /></svg><span>Memory</span>
+        </button>
+        <button data-panel="devices" aria-label="Devices">
+          <svg><use href="/icons.svg#tablet-smartphone" /></svg><span>Devices</span>
+        </button>
+        <b></b>
+        <button id="sound" aria-label="Mute voice" title="Mute voice"></button>
+        <button data-panel="settings" aria-label="Settings" title="Settings">
+          <svg><use href="/icons.svg#settings" /></svg>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <div id="stage">
+        <div id="character">
+          <img src="/athena.png" alt="Athena, with a gold owl pin and a starry cape" draggable="false" />
+          <svg viewBox="0 0 1254 1254" class="face" aria-hidden="true">
+            <defs>
+              <linearGradient id="skin">
+                <stop stop-color="#ffcfcd" />
+                <stop offset="1" stop-color="#ffe0d9" />
+              </linearGradient>
+              <linearGradient id="lip" x2="0" y2="1">
+                <stop stop-color="#862e42" />
+                <stop offset="1" stop-color="#e47981" />
+              </linearGradient>
+            </defs>
+            <g id="blink">
+              <path fill="url(#skin)" d="M431 453 Q534 361 593 460 L567 496 Q499 505 469 479Z" />
+              <path fill="url(#skin)" d="M674 462 Q721 365 827 445 L791 478 Q704 496 680 476Z" />
+              <path
+                fill="#321325"
+                d="M433 453 Q513 502 579 462 Q515 519 433 453 M680 459 Q748 497 824 444 Q752 513 680 459"
+              />
+            </g>
+            <g id="mouth">
+              <path
+                fill="url(#lip)"
+                stroke="#a23949"
+                stroke-width="1.6"
+                stroke-linejoin="round"
+                d="M609 583 C616 585 626 581 634 582 C644 581 652 584 660 582 C653 585 653 601 635 601 C618 601 617 586 609 583Z"
+              />
+              <path fill="#ffebdf" d="M615 584 Q634 581.5 654 583.5 Q635 590 615 584Z" />
+              <path fill="#f59094" d="M621 595 Q635 588 649 595 Q635 605 621 595Z" />
+              <path fill="#fff2ef" d="M629 605 Q635 603 640 605 Q634 607 629 605Z" />
+            </g>
+          </svg>
+        </div>
+      </div>
+      <section id="dialogue" aria-live="polite">
+        <div id="question" hidden></div>
+        <h1 id="reply">Hello, I’m Athena.</h1>
+        <div id="voiceHint">
+          <div id="hint">Tap the mic to talk</div>
+          <button id="wakeToggle" hidden aria-pressed="false">
+            <svg><use href="/icons.svg#audio-lines"></use></svg><span>Enable “Hey Athena”</span>
+          </button>
+        </div>
+        <div id="approve" hidden>
+          <button id="deny">Cancel</button><button class="primary" id="allow">Allow once</button>
+        </div>
+      </section>
+      <div class="controls">
+        <button class="circle" id="camera" aria-label="Share camera" title="Share camera">
+          <svg><use href="/icons.svg#camera" /></svg>
+        </button>
+        <button id="mic" class="circle" aria-label="Start talking" title="Start talking"></button>
+        <button class="circle" id="screen" aria-label="Share screen" title="Share screen">
+          <svg><use href="/icons.svg#screen-share" /></svg>
+        </button>
+      </div>
+      <form id="composer">
+        <svg><use href="/icons.svg#keyboard" /></svg>
+        <input
+          autocomplete="off"
+          maxlength="1500"
+          placeholder="Message Athena…"
+          aria-label="Message Athena"
+          id="message"
+        />
+        <button id="send" aria-label="Send message" disabled>
+          <svg><use href="/icons.svg#arrow-up" /></svg>
+        </button>
+      </form>
+    </main>
+    <footer>
+      <button data-panel="model" id="model" aria-label="Choose model"></button>
+      <button data-panel="insights" id="insights" hidden aria-label="Insights">
+        <svg><use href="/icons.svg#sparkles" /></svg><span>Insights</span>
+      </button>
+      <button data-panel="history" aria-label="History">
+        <svg><use href="/icons.svg#history" /></svg>History
+      </button>
+    </footer>
+    <div id="monitor" hidden>
+      <div class="monitorBar"><strong id="live"></strong><button id="stopWatch">Stop</button></div>
+      <div id="feeds"></div>
+    </div>
+    <dialog id="drawer">
+      <div class="bar">
+        <h2 id="title"></h2>
+        <button id="close" aria-label="Close">
+          <svg><use href="/icons.svg#x" /></svg>
+        </button>
+      </div>
+      <div id="panel"></div>
+    </dialog>
+    <div id="notice" hidden role="alert"></div>
+  </body>
+</html>

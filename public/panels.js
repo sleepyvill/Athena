@@ -1,0 +1,611 @@
+import { personalPanel } from './insights.js';
+import { setMotion } from './stage.js';
+const escape = (s) =>
+  String(s ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+const option = (value, label, current) =>
+  '<option value="' +
+  escape(value) +
+  '" ' +
+  (current === value ? 'selected' : '') +
+  '>' +
+  escape(label) +
+  '</option>';
+const field = (label, name, value = '', type = 'text', attrs = 'required') =>
+  '<label for="f-' +
+  name +
+  '">' +
+  label +
+  '</label><input id="f-' +
+  name +
+  '" name="' +
+  name +
+  '" type="' +
+  type +
+  '" value="' +
+  escape(value) +
+  '" ' +
+  attrs +
+  '>';
+const check = (label, id, on) =>
+  '<label><input type="checkbox" id="' + id + '" ' + (on ? 'checked' : '') + '>' + label + '</label>';
+const titles = {
+  settings: 'Settings',
+  history: 'Conversation',
+  memory: 'Memory',
+  insights: 'Insights',
+  learning: 'Learning',
+  devices: 'Devices',
+  add: 'Connect a device',
+  model: 'Choose a model',
+  pair: 'Pair with Athena',
+  unlock: 'Open Athena',
+  camera: 'Screen & camera',
+  screen: 'Screen & camera',
+  sync: 'Phone sync'
+};
+export function renderPanel(name, s, ui) {
+  const { $, icon, request, open, close, notify, refresh, login, awareness, preview, submit } = ui;
+  $('#title').textContent = titles[name];
+  const target = $('#panel');
+  const html = (content) => (target.innerHTML = content);
+  const run = (fn) => async (e) => {
+    e.preventDefault();
+    const button = e.submitter || e.currentTarget;
+    button.disabled = true;
+    try {
+      await fn(e);
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  };
+  const form = (selector, fn) =>
+    ($(selector).onsubmit = run((e) => fn(Object.fromEntries(new FormData(e.target)))));
+  const click = (selector, fn) => ($(selector).onclick = run(fn));
+  const wide = (id, label, primary = true) =>
+    `<button id="${id}" class="wide ${primary ? 'primary' : ''}">${label}</button>`;
+  const save = async (op, body, back) => {
+    await request(op, body);
+    await refresh(true);
+    if (back) open(back);
+    else close();
+  };
+  if (name === 'unlock' || name === 'pair') {
+    const phone = name === 'pair';
+    html(`<p>${phone ? 'On your PC, open Devices → Phone sync and create a pairing code. This phone will see shared memories and chat history.' : 'Open the Athena launcher on this PC to connect automatically. You can also enter the private key from .local/owner.key.'}</p>
+      <form id="login">${phone ? field('Device name', 'label', 'My phone') : ''}
+      ${field(phone ? 'Pairing code' : 'Desktop key', 'code', '', 'password', phone ? 'required inputmode="numeric" maxlength="8"' : 'required autocomplete="off"')}
+      ${wide('connect', 'Connect')}</form>`);
+    form('#login', async (body) => login(phone ? (await request('pair', body)).key : body.code.trim()));
+    return;
+  }
+  const p = s.profile;
+  const personal = () => personalPanel(name, s, { ...ui, html, save, click, form, escape });
+  if (name === 'learning' || name === 'insights') {
+    if (s.owner) personal();
+    return;
+  }
+  if (name === 'settings') {
+    html(`<button class="wide" id="modelPage">${icon('cpu')}${escape(s.config.model)}${icon('chevron-right')}</button>
+      ${wide('sharingPage', icon('eye') + ' Screen & camera' + icon('chevron-right'), false)}
+      ${s.owner ? wide('learningPage', icon('brain') + ' Learning preferences' + icon('chevron-right'), false) : ''}
+      <h3>Voice & conversation</h3>
+      ${
+        s.engines.wake && s.engines.hearing
+          ? check(
+              'Listen for “Athena” or “Hey Athena”',
+              'wakeSetting',
+              ['on', 'elsewhere', 'starting'].includes(ui.wakeStatus())
+            ) +
+            '<p>Uses this microphone while Athena is open, including in the background. Short speech samples go to your PC for wake detection. Anyone nearby can wake Athena. Tap the green button on Home to stop.</p>'
+          : '<p>Run npm run setup on the PC to add wake detection.</p>'
+      }
+      ${check('Keep listening after each reply', 'handsfree', localStorage.handsfree === 'yes')}
+      <p>Starts after you tap the mic. Stop with the square, Esc, or by leaving the tab.</p>
+      <button id="audioDevices" class="wide">${icon('headphones')} Choose audio devices</button>
+      <div id="audioMenus"></div>
+      <form id="preferences">
+        <label for="voice">Feminine voice</label>
+        <select id="voice" name="voice">${[
+          [3, 'Heart · Warm'],
+          [1, 'Aoede · Composed'],
+          [2, 'Bella · Gentle'],
+          [20, 'Alice · British']
+        ]
+          .map(([v, l]) => option(v, l, p.voice))
+          .join('')}</select>
+        <label for="speed">Speaking speed</label>
+        <select id="speed" name="speed">${[0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.2].map((v) => option(v, v + '×', p.speed)).join('')}</select>
+        <button type="button" id="preview" class="wide">${icon('play')} Preview voice</button>
+        ${
+          s.owner
+            ? field('Your name', 'name', p.name, 'text', 'maxlength="36" placeholder="Optional"') +
+              '<section id="breakOptions"><h3>Break reminders</h3>' +
+              check('Automatic breaks on this PC', 'autoBreaks', p.breaks !== false) +
+              '<small id="focusNow"></small><p>Counts time in the focused app and uses shared views when available. No list of games needed. Five minutes away resets the timer.</p>' +
+              field(
+                'Minutes between reminders',
+                'minutes',
+                p.minutes,
+                'number',
+                'required min="1" max="480"'
+              ) +
+              check('Only count gaming', 'gamesOnly', p.gamesOnly) +
+              '<details><summary>Recognize additional games</summary>' +
+              field(
+                'Game or process names, separated by commas',
+                'games',
+                p.games,
+                'text',
+                'maxlength="499"'
+              ) +
+              '</details></section>' +
+              wide('save', 'Save settings')
+            : ''
+        }
+      </form>
+      ${s.owner ? '' : '<p>Save shared voice preferences on your PC.</p>'}
+      <h3>Animation</h3>
+      <label for="fps">Frame rate on this device</label>
+      <select id="fps">${[
+        [60, 'Smooth · 60 fps'],
+        [90, 'High refresh · 90 fps'],
+        [30, 'Battery saver · 30 fps']
+      ]
+        .map(([value, label]) => option(value, label, Number(localStorage.athenaFps) || 60))
+        .join('')}</select>
+      <p>Uses your display’s refresh rate up to this limit. Reduced motion follows the system setting.</p>
+      <h3>Local engines</h3>
+      ${Object.entries({
+        chat: 'Qwen3 · conversation',
+        hearing: 'Whisper · microphone',
+        speech: 'Kokoro · speech',
+        vision: 'SmolVLM · vision'
+      })
+        .map(
+          ([k, v]) =>
+            '<div class="row">' +
+            v +
+            '<small>' +
+            (s.engines[k] ? 'Installed' : 'Missing') +
+            '</small></div>'
+        )
+        .join('')}
+      <p>Audio and image processing runs on the host PC. The system sound output controls where you hear Athena.</p>
+      ${wide('logout', icon('lock') + ' Lock this browser', false)}
+      ${s.owner ? wide('quit', icon('power') + ' Quit Athena on this PC', false) : ''}`);
+    const profile = () => {
+      const values = Object.fromEntries(new FormData($('#preferences')));
+      return {
+        ...values,
+        breaks: $('#autoBreaks')?.checked,
+        gamesOnly: $('#gamesOnly')?.checked,
+        voice: +values.voice,
+        speed: +values.speed,
+        minutes: +values.minutes
+      };
+    };
+    $('#fps').onchange = (e) => setMotion(e.target.value);
+    if ($('#wakeSetting')) $('#wakeSetting').onchange = ui.toggleWake;
+    if ($('#focusNow'))
+      $('#focusNow').textContent = $('#breakStatus').hidden ? 'Paused' : $('#breakStatus').title;
+    $('#handsfree').onchange = (e) => (localStorage.handsfree = e.target.checked ? 'yes' : 'no');
+    click('#preview', () => preview(profile()));
+    click('#modelPage', () => open('model'));
+    if (s.owner) click('#learningPage', () => open('learning'));
+    click('#sharingPage', () => open('screen'));
+    click('#logout', () => {
+      localStorage.removeItem('athenaKey');
+      location.reload();
+    });
+    click('#audioDevices', async () => {
+      if (!navigator.mediaDevices?.enumerateDevices)
+        throw new Error('Audio device selection is not available in this browser.');
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const menu = (kind, title, key) =>
+        '<label for="' +
+        key +
+        '">' +
+        title +
+        '</label><select id="' +
+        key +
+        '"><option value="">System default</option>' +
+        devices
+          .filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default')
+          .map((d, i) => option(d.deviceId, d.label || title + ' ' + (i + 1), localStorage[key]))
+          .join('') +
+        '</select>';
+      if (!$('#audioMenus')) return;
+      $('#audioMenus').innerHTML =
+        menu('audioinput', 'Microphone', 'micId') +
+        ('setSinkId' in AudioContext.prototype
+          ? menu('audiooutput', 'Speaker or earphones', 'sinkId')
+          : '') +
+        '<p>Use the mic once to let the browser list devices. Your choices apply to this browser.</p>';
+      for (const el of target.querySelectorAll('#audioMenus select'))
+        el.onchange = () => {
+          localStorage[el.id] = el.value;
+        };
+    });
+    if (s.owner) {
+      click('#quit', () => {
+        if (confirm('Stop Athena on this PC and disconnect all paired devices until you reopen it?'))
+          return ui.quit();
+      });
+      form('#preferences', async () => {
+        await save('profile', profile());
+        notify('Settings saved.');
+      });
+    }
+  } else if (name === 'camera' || name === 'screen') {
+    const desktop = awareness.desktop();
+    const running = desktop?.running;
+    const both = navigator.mediaDevices?.getDisplayMedia && navigator.mediaDevices?.getUserMedia;
+    const active = awareness.active(name);
+    const other = name === 'screen' ? 'camera' : 'screen';
+    html(`<p>Athena checks each view on your PC about every 15 seconds. Text-only models can use detailed descriptions of visible actions, objects and surroundings. Ask “Describe my camera in detail.”</p>
+      ${
+        desktop
+          ? `<h3>Always on this PC</h3>
+        <p>Keep both views active while Athena is running, even after closing this tab. Once both are approved, Athena will try to reconnect on launch. Linux may ask again.</p>
+        <p>Use Stop sharing here or in the desktop window to turn off automatic sharing.</p>
+        ${wide('alwaysWatch', icon(running ? 'circle-stop' : 'eye') + (running ? ' Stop sharing' : ' Keep screen & camera on'))}`
+          : ''
+      }
+      ${
+        running
+          ? ''
+          : `
+        <h3>Just this tab</h3>
+        <p>Sharing ends when you stop it or close this tab.</p>
+        ${both && !active && !awareness.active(other) ? wide('bothWatch', icon('eye') + ' Share both', !desktop) : ''}
+        ${wide('startWatch', icon(name === 'camera' ? 'camera' : 'screen-share') + (active ? ' Stop ' : ' Share ') + name, !desktop && !both)}
+        ${wide('otherWatch', icon(other === 'camera' ? 'camera' : 'screen-share') + (awareness.active(other) ? ' Stop ' : ' Share ') + other, false)}
+      `
+      }
+      ${
+        s.owner && s.config.cloud
+          ? '<h3>Descriptions for text models</h3>' +
+            check(
+              'Include live descriptions with ' +
+                escape(s.providers[s.config.provider].label) +
+                ' messages',
+              'shareScene',
+              s.shareScene
+            ) +
+            '<p>For questions that appear to involve your surroundings, this sends current captions and the activity estimate from this PC. Images stay here. Changing models resets this choice. “What do you see?” works locally with this off.</p>'
+          : ''
+      }
+      <p>Only share content you have permission to show. Descriptions may be inaccurate.</p>`);
+    if ($('#shareScene')) {
+      const share = $('#shareScene');
+      share.onchange = async () => {
+        share.disabled = true;
+        try {
+          await request('shareScene', {
+            enabled: share.checked,
+            provider: s.config.provider,
+            model: s.config.model,
+            rev: s.rev
+          });
+          await refresh(true);
+          open(name);
+        } catch (e) {
+          share.checked = !share.checked;
+          notify(e.message);
+        } finally {
+          share.disabled = false;
+        }
+      };
+    }
+    if (desktop)
+      click('#alwaysWatch', async () => {
+        await awareness.always(!running);
+        close();
+      });
+    const toggle = (kind) => async () => {
+      if (awareness.active(kind)) awareness.stop(kind);
+      else {
+        if (!s.engines.vision) throw new Error('Run npm run setup on the host to add vision.');
+        await awareness.start(kind, p);
+      }
+      close();
+    };
+    if (!running) {
+      if ($('#bothWatch')) click('#bothWatch', toggle('both'));
+      click('#startWatch', toggle(name));
+      click('#otherWatch', toggle(other));
+    }
+  } else if (name === 'model') {
+    if (!s.owner) {
+      html('<p>Change models on the PC. Currently using ' + escape(s.config.model) + '.</p>');
+      return;
+    }
+    html(`<form id="selectModel"><label for="provider">Provider</label>
+      <select name="provider" id="provider">${Object.entries(s.providers)
+        .map(([key, v]) => option(key, v.label, s.config.provider))
+        .join('')}</select>
+      <div id="modelExtras"></div>
+      <p>Changing providers clears this shared conversation. Saved memories stay available.</p>${wide('apply', 'Use model')}</form>`);
+    const extras = () => {
+      const id = $('#provider').value,
+        sr = s.providers[id],
+        same = s.config.provider === id;
+      if (id === 'opencode-go') {
+        const selected = same ? s.config.model : sr.model;
+        $('#modelExtras').innerHTML = `
+          <div class="row goRow"><label for="goModel">Go model</label>
+            <button id="goRefresh" type="button">${icon('refresh-cw')} Refresh list</button></div>
+          <select id="goModel" name="model"></select>
+          <div id="manualModel" hidden>${field('Model ID', 'model', '', 'text', 'disabled required placeholder="opencode-go/kimi-k3"')}</div>
+          ${field('Workspace API key', 'key', '', 'password', 'autocomplete="off" spellcheck="false" placeholder="' + (same && s.hasKey ? 'Saved · leave blank to keep' : 'Or set ' + sr.env) + '"')}
+          <div class="row goRow"><button type="button" id="goCheck">Check access</button><small id="goStatus" role="status">Checks your Go plan without sending a message.</small></div>
+          ${s.engines.chat ? check('Use local Qwen if Go reaches a rate limit', 'goFallback', same && s.localFallback) : ''}
+          <p>Go receives your messages, recent chat and saved memories. Audio and camera frames stay on this PC. Usage counts toward your Go plan.</p>`;
+        const menu = $('#goModel'),
+          manual = $('#manualModel'),
+          input = $('#manualModel input'),
+          key = $('#f-key'),
+          status = $('#goStatus');
+        const update = () => {
+          const other = menu.value === '';
+          manual.hidden = !other;
+          input.disabled = !other;
+          if (other) menu.removeAttribute('name');
+          else menu.name = 'model';
+        };
+        const populate = (models, value) => {
+          const entries = [...models];
+          if (value && !entries.some((m) => m.id === value))
+            entries.unshift({ id: value, name: value + ' (current)' });
+          menu.innerHTML =
+            entries.map((m) => option(m.id, m.name, value)).join('') +
+            option('', 'Enter a model ID…', value);
+          update();
+        };
+        populate(sr.models, selected);
+        menu.onchange = update;
+        click('#goRefresh', async () => {
+          const { models } = await request('go-models');
+          if (!menu.isConnected) return;
+          populate(models, menu.value);
+          notify(models.length + ' Go chat models available.');
+        });
+        key.oninput = () => {
+          status.textContent = '';
+        };
+        click('#goCheck', async () => {
+          const value = key.value;
+          status.textContent = 'Checking…';
+          try {
+            const { limited } = await request('go-access', { key: value.trim() });
+            if (key.value === value)
+              status.textContent = limited
+                ? 'Go connected. Usage limit reached.'
+                : 'Go subscription verified.';
+          } catch (e) {
+            if (key.value === value) status.textContent = e.message;
+          }
+        });
+        return;
+      }
+      $('#modelExtras').innerHTML =
+        id === 'local'
+          ? '<article><strong>Qwen3 4B Instruct</strong><p>Private conversation on this PC. No API key needed.</p></article>'
+          : field('Model ID', 'model', same ? s.config.model : sr.model) +
+            (id === 'custom' ? field('Local chat completions URL', 'url', same ? s.url : sr.url) : '') +
+            (sr.env || id === 'custom'
+              ? field(
+                  'API key',
+                  'key',
+                  '',
+                  'password',
+                  'autocomplete="off" placeholder="' +
+                    (same && s.hasKey
+                      ? 'Saved · leave blank to keep'
+                      : sr.env
+                        ? 'Or set ' + sr.env
+                        : 'Optional') +
+                    '"'
+                )
+              : '') +
+            (sr.env
+              ? '<p>Messages, recent chat and saved memories go to ' +
+                escape(sr.label) +
+                '. Usage may cost money. API keys are stored on the host PC. Camera frames and microphone audio stay local.</p>'
+              : '<p>Start the local model server on your PC first.</p>');
+    };
+    $('#provider').onchange = extras;
+    extras();
+    form('#selectModel', async (body) => {
+      if (body.provider === 'opencode-go') {
+        body.key = body.key.trim();
+        body.localFallback = !!$('#goFallback')?.checked;
+      }
+      await save('model', body);
+      notify('Model selected.');
+    });
+  } else if (name === 'memory') {
+    html(`<p>Say “Remember that I prefer short answers” or save a note here. These notes sync with your paired devices. Keep passwords and secrets out.</p>
+      <form id="note">${field('New memory', 'text', '', 'text', 'required maxlength="250" placeholder="Something to remember…"')}${wide('addNote', 'Save memory')}</form>
+      <h3>Saved memories · ${s.memories.length}</h3>
+      ${s.memories
+        .slice()
+        .reverse()
+        .map(
+          (m) =>
+            '<article class="row"><strong>' +
+            escape(m.text) +
+            '</strong>' +
+            (s.owner
+              ? '<button aria-label="Forget" data-forget="' + m.id + '">' + icon('trash-2') + '</button>'
+              : '') +
+            '</article>'
+        )
+        .join('')}`);
+    if (s.owner) personal();
+    form('#note', (b) => save('remember', b, 'memory'));
+    for (const button of target.querySelectorAll('[data-forget]'))
+      button.onclick = run(() => save('forget', { id: button.dataset.forget }, 'memory'));
+  } else if (name === 'history') {
+    html(`<p>Your last 50 conversation turns sync across paired devices. Hardware commands stay out of chat history.</p>
+      ${s.history.length && s.owner ? wide('clear', 'Clear history', false) : ''}
+      ${
+        s.history.length
+          ? s.history
+              .slice()
+              .reverse()
+              .map(
+                (t) =>
+                  '<article><small>' +
+                  escape(new Date(t.at).toLocaleString()) +
+                  '</small><p><strong>You</strong> · ' +
+                  escape(t.user) +
+                  '</p><p><strong>Athena</strong> · ' +
+                  escape(t.reply) +
+                  '</p></article>'
+              )
+              .join('')
+          : '<p>No conversations yet.</p>'
+      }`);
+    if ($('#clear'))
+      click('#clear', () => {
+        if (confirm('Clear the conversation on all paired devices?'))
+          return save('clear', {}, 'history');
+      });
+  } else if (name === 'devices') {
+    const modes = (id, v) =>
+      '<select aria-label="Access" data-access="' +
+      id +
+      '">' +
+      [
+        ['ask', 'Ask first'],
+        ['allow', 'Allow'],
+        ['off', 'Block']
+      ]
+        .map(([k, l]) => option(k, l, v || 'ask'))
+        .join('') +
+      '</select>';
+    html(`${
+      s.owner
+        ? '<button class="wide" id="sync">' +
+          icon('smartphone') +
+          ' Phone sync ' +
+          icon('chevron-right') +
+          '</button><h3>This PC</h3>' +
+          Object.entries(s.scopes)
+            .map(([k, v]) => '<div class="row">' + v + modes(k, s.permissions[k]) + '</div>')
+            .join('') +
+          '<p>Try “open calculator”, “list downloads”, “volume down”, “move mouse right” or “new tab”. Shortcuts wait three seconds for you to focus the target app.</p>' +
+          (s.routines.length ? '<p>Routines · ' + s.routines.map(escape).join(', ') + '</p>' : '')
+        : ''
+    }
+      <h3>Connected devices</h3>
+      ${s.devices.length ? '' : '<p>No connected devices yet.</p>'}
+      ${s.devices
+        .map(
+          (
+            d
+          ) => `<article><div class="row"><strong>${escape(d.name)}</strong>${s.owner ? modes(d.id, d.mode) : ''}</div>
+        <div class="row"><small>${{ home: 'Home Assistant', mqtt: 'MQTT', serial: 'Serial' }[d.type]}</small>
+        <button data-on="${d.id}">On</button><button data-off="${d.id}">Off</button></div>
+        ${s.owner ? '<div class="row">' + check('Share with phones', 'share-' + d.id, d.shared) + '<button aria-label="Remove device" data-remove="' + d.id + '">' + icon('trash-2') + '</button></div>' : ''}</article>`
+        )
+        .join('')}
+      ${s.owner ? wide('add', icon('plus') + ' Add device') : ''}`);
+    if (s.owner) {
+      click('#sync', () => open('sync'));
+      click('#add', () => open('add'));
+      for (const el of target.querySelectorAll('[data-access]')) {
+        const id = el.dataset.access,
+          share = $('#share-' + id);
+        const update = async () => {
+          try {
+            await request('permission', { id, mode: el.value, shared: share?.checked });
+            await refresh();
+          } catch (e) {
+            notify(e.message);
+            open('devices');
+          }
+        };
+        el.onchange = update;
+        if (share) share.onchange = update;
+      }
+      for (const button of target.querySelectorAll('[data-remove]'))
+        button.onclick = run(() => {
+          if (confirm('Remove this device and its credentials?'))
+            return save('remove', { id: button.dataset.remove }, 'devices');
+        });
+    }
+    for (const b of target.querySelectorAll('[data-on],[data-off]'))
+      b.onclick = run(() => {
+        close();
+        return submit('control', {
+          id: b.dataset.on || b.dataset.off,
+          state: b.dataset.on ? 'on' : 'off'
+        });
+      });
+  } else if (name === 'sync') {
+    html(`<p>Use Athena on your iPhone or Android while the PC is running. Open the private HTTPS address on your phone and add the page to your home screen.</p>
+      ${
+        s.phoneUrl
+          ? '<article>' +
+            escape(s.phoneUrl) +
+            '</article>' +
+            wide('pairCode', 'Create pairing code') +
+            '<div id="code" class="code"></div>'
+          : '<article><strong>Local access only</strong><p>Use a private HTTPS connection. If both devices already use Tailscale with HTTPS enabled, run <code>npm run phone -- enable</code> in the Athena folder and restart. See Phone sync in README.md for certificate details and manual setup.</p></article>'
+      }
+      <h3>Paired devices</h3>${s.phones.map((phone) => '<div class="row">' + escape(phone.name) + '<button data-revoke="' + phone.id + '">Revoke</button></div>').join('') || '<p>No devices paired.</p>'}`);
+    if ($('#pairCode'))
+      click('#pairCode', async () => {
+        $('#code').textContent = (await request('code')).code;
+        notify('Single use · Expires in two minutes');
+      });
+    for (const b of target.querySelectorAll('[data-revoke]'))
+      b.onclick = run(() => save('revoke', { id: b.dataset.revoke }, 'sync'));
+  } else if (name === 'add') {
+    html(`<form id="deviceForm"><label for="type">Connection</label><select id="type" name="type">
+      <option value="home">Home Assistant</option><option value="mqtt">MQTT · Raspberry Pi / Orange Pi</option><option value="serial">USB serial · Arduino</option></select>
+      ${field('Spoken name', 'name', '', 'text', 'required placeholder="Desk lamp" maxlength="48"')}
+      <div id="fields"></div><p>Use a trusted device on your private network. Choose encrypted connections for credentials. Only connect low-risk devices such as lighting.</p>
+      ${wide('saveDevice', 'Save device')}</form>`);
+    const fields = async () => {
+      const type = $('#type').value;
+      const payload = field('On command', 'on', 'ON') + field('Off command', 'off', 'OFF');
+      if (type === 'home')
+        $('#fields').innerHTML =
+          field('Home Assistant server', 'url', 'https://home.example.com', 'url') +
+          field('Entity ID', 'entity', 'light.desk') +
+          field('Long-lived access token', 'token', '', 'password');
+      if (type === 'mqtt')
+        $('#fields').innerHTML =
+          field('Broker URL', 'url', 'mqtts://broker.example.com:8883') +
+          field('Publish topic', 'topic', 'athena/lamp/set') +
+          field('Username', 'username', '', 'text', '') +
+          field('Password', 'password', '', 'password', '') +
+          payload;
+      if (type === 'serial') {
+        $('#fields').innerHTML = '<p>Looking for USB boards…</p>';
+        const { ports } = await request('ports');
+        if ($('#type')?.value === 'serial')
+          $('#fields').innerHTML =
+            '<label for="port">Serial port</label><select required id="port" name="port">' +
+            (ports.map((v) => option(v, v, '')).join('') ||
+              '<option value="">No boards found</option>') +
+            '</select>' +
+            field('Baud rate', 'baudRate', '9600', 'number') +
+            payload;
+      }
+    };
+    $('#type').onchange = () => fields().catch((e) => notify(e.message));
+    fields();
+    form('#deviceForm', (b) => save('add', b, 'devices'));
+  }
+}

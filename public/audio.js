@@ -1,0 +1,214 @@
+import { level } from './stage.js';
+let context,
+  tracks,
+  end,
+  player,
+  version = 0;
+export function wake() {
+  context ??= new AudioContext();
+  if (context.state !== 'running') return context.resume().catch(() => {});
+}
+export async function openAudio() {
+  const ready = wake();
+  if (ready) {
+    // Firefox starts asynchronously. A blocked resume can stay pending until the next tap.
+    await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 1500))]);
+  }
+  if (context.state !== 'running') throw new Error('Tap the mic or a voice preview to enable sound.');
+  return context;
+}
+export function silence() {
+  version++;
+  if (player) {
+    player.stop();
+    player = null;
+  }
+  if (end) end(false);
+  tracks?.getTracks().forEach((t) => t.stop());
+  level();
+}
+export function finish() {
+  end?.(true);
+}
+
+export function microphone() {
+  return navigator.mediaDevices.getUserMedia({
+    audio: {
+      deviceId: { ideal: localStorage.micId || 'default' },
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true
+    }
+  });
+}
+export function toPcm(input, rate) {
+  const stride = rate / 16000;
+  const pcm = new Int16Array(Math.floor((input.length * 1024) / stride));
+  for (let i = 0; i < pcm.length; i++) {
+    const start = Math.floor(i * stride),
+      stop = Math.floor((i + 1) * stride);
+    let sum = 0;
+    for (let j = start; j < stop; j++) sum += input[j >> 10][j % 1024];
+    pcm[i] = Math.round(Math.max(-1, Math.min(1, sum / (stop - start))) * 32767);
+  }
+  return pcm;
+}
+export function rms(frame) {
+  let sum = 0;
+  for (const v of frame) sum += v * v;
+  return Math.sqrt(sum / frame.length);
+}
+export async function listen(onStart, standby) {
+  if (!navigator.mediaDevices?.getUserMedia || !context.audioWorklet)
+    throw new Error('Microphone capture needs a supported browser on localhost or HTTPS.');
+  const current = version;
+  const stream = standby?.active ? standby.clone() : await microphone();
+  if (current !== version) {
+    stream.getTracks().forEach((t) => t.stop());
+    return;
+  }
+  tracks = stream;
+  let node, source, timer;
+  try {
+    await context.audioWorklet.addModule('/capture.js');
+    if (current !== version) return;
+    const input = [];
+    source = context.createMediaStreamSource(stream);
+    node = new AudioWorkletNode(context, 'recorder');
+    source.connect(node);
+    node.connect(context.destination);
+    const send = await new Promise((resolve) => {
+      end = resolve;
+      let duration = 0,
+        silent = 0,
+        speech = 0;
+      timer = setTimeout(() => end?.(true), 29000);
+      node.port.onmessage = ({ data }) => {
+        if (!end || version !== current) return;
+        const loud = rms(data),
+          seconds = data.length / context.sampleRate;
+        level(loud * 8);
+        input.push(data);
+        duration += seconds;
+        if (loud > 0.014) {
+          speech += seconds;
+          silent = 0;
+        } else silent += seconds;
+        if ((speech > 0.14 && silent > 0.95) || duration >= 28 || (speech === 0 && duration > 9))
+          resolve(true);
+      };
+      onStart();
+    });
+    if (!send) return;
+    return toPcm(input, context.sampleRate);
+  } finally {
+    end = null;
+    clearTimeout(timer);
+    node?.disconnect();
+    source?.disconnect();
+    stream.getTracks().forEach((t) => t.stop());
+    tracks = null;
+    level();
+  }
+}
+// A short first clause can play while the next one is being synthesized.
+function chunks(text) {
+  const parts = [];
+  let remaining = text.replace(/\s+/g, ' ').trim();
+  while (remaining) {
+    const limit = parts.length ? 185 : 96;
+    const prefix = remaining.slice(0, limit);
+    const sentence = prefix.match(/^.*?[.!?](?=\s|$)/)?.[0];
+    const comma = prefix.match(/^.{32,}[,:](?=\s)/)?.[0];
+    let length = remaining.length;
+    if (!parts.length && sentence && sentence.length >= 12) length = sentence.length;
+    else if (remaining.length > limit)
+      length = comma?.length || sentence?.length || prefix.lastIndexOf(' ');
+    if (length < 1) length = limit;
+    const piece = remaining.slice(0, length);
+    if (/[\p{L}\p{N}]/u.test(piece)) parts.push(piece);
+    remaining = remaining.slice(length).trimStart();
+  }
+  return parts;
+}
+function startOffset(buffer) {
+  const samples = buffer.getChannelData(0);
+  const end = Math.min(samples.length, buffer.sampleRate * 0.45);
+  let i = 0;
+  while (i < end && Math.abs(samples[i]) < 0.002) i++;
+  return i < end ? Math.max(0, i / buffer.sampleRate - 0.035) : 0;
+}
+export async function play(text, profile, request, onStart) {
+  const current = version;
+  await openAudio();
+  if (current !== version) return;
+  if (context.setSinkId && context.sinkId !== (localStorage.sinkId || '')) {
+    try {
+      await context.setSinkId(localStorage.sinkId || '');
+    } catch {
+      throw new Error('Selected output unavailable. Choose a connected speaker in Settings.');
+    }
+    if (current !== version) return;
+  }
+  const clean = text
+    .replace(/https?:\/\/\S+/g, 'link')
+    .replace(/[^\p{L}\p{N}\s.,?!'’:\-%]/gu, ' ')
+    .trim();
+  const pieces = chunks(clean);
+  const load = (chunk) =>
+    request('speak', { text: chunk, voice: profile.voice, speed: profile.speed })
+      .then((wav) => context.decodeAudioData(wav))
+      .catch((e) => e);
+  let next = pieces.length && load(pieces.shift());
+  try {
+    while (next && current === version) {
+      const buffer = await next;
+      if (current !== version) break;
+      if (buffer instanceof Error) throw buffer;
+      next = pieces.length && load(pieces.shift());
+      const source = context.createBufferSource();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      source.buffer = buffer;
+      source.playbackRate.value = 0.965;
+      source.connect(analyser).connect(context.destination);
+      const data = new Float32Array(analyser.fftSize);
+      const update = () => {
+        if (player !== source) return;
+        analyser.getFloatTimeDomainData(data);
+        level(rms(data) * 7, true);
+        requestAnimationFrame(update);
+      };
+      await new Promise((resolve) => {
+        source.onended = resolve;
+        source.start(0, startOffset(buffer));
+        player = source;
+        update();
+        onStart?.();
+        onStart = undefined;
+      });
+      if (player === source) {
+        player = null;
+        // Adjacent audio chunks are part of the same spoken reply.
+        if (next) level(0, true);
+      }
+    }
+  } finally {
+    if (current === version) level();
+  }
+}
+
+export function cue() {
+  const tone = context.createOscillator();
+  const gain = context.createGain();
+  const now = context.currentTime;
+  tone.frequency.setValueAtTime(620, now);
+  tone.frequency.exponentialRampToValueAtTime(855, now + 0.12);
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.045, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+  tone.connect(gain).connect(context.destination);
+  tone.start(now);
+  tone.stop(now + 0.16);
+}

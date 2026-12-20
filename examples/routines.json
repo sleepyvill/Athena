@@ -1,0 +1,7 @@
+[
+  {
+    "name": "open my editor",
+    "program": "/usr/bin/gnome-text-editor",
+    "args": []
+  }
+]

@@ -1,0 +1,304 @@
+import http from 'node:http';
+import https from 'node:https';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, extname } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createHmac, randomBytes } from 'node:crypto';
+import { data, root } from './paths.js';
+import { createHub } from './hub.js';
+import { check, InputError } from './devices.js';
+import { transcribe, synthesize, closeVoice, detectWake } from './voice.js';
+import { recognizeActivation } from './wake.js';
+import { describe, stopVision } from './vision.js';
+import { createScenes } from './scenes.js';
+import { createAlways, supportsDesktopCapture } from './always.js';
+import { openTarget, notifyBreak } from './desktop.js';
+
+const types = {
+  '.htm': 'text/html',
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
+  '.woff2': 'font/woff2'
+};
+const assets = new Map(
+  readdirSync(join(root, 'public')).map((name) => ['/' + name, join(root, 'public', name)])
+);
+assets.set('/', join(root, 'public', 'index.html'));
+assets.set(
+  '/sans.woff2',
+  join(root, 'node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2')
+);
+assets.set(
+  '/serif.woff2',
+  join(
+    root,
+    'node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-600-normal.woff2'
+  )
+);
+const icons =
+  'mic audio-lines keyboard arrow-up x settings history brain monitor tablet-smartphone volume-2 volume-x square plus play pause trash-2 check eye eye-off camera screen-share gamepad-2 circle-help chevron-down chevron-right cpu laptop lightbulb headphones mouse folder lock smartphone link power save refresh-cw book-open clock-3 computer sparkles timer shield-check minimize-2 maximize-2 circle-stop unplug plug pencil-line send-horizontal messages-square menu bot wifi cloud'.split(
+    ' '
+  );
+function sprite() {
+  return (
+    '<svg xmlns="http://www.w3.org/2000/svg">' +
+    icons
+      .map((name) => {
+        const icon = readFileSync(join(root, 'node_modules/lucide-static/icons', name + '.svg'), 'utf8');
+        return (
+          '<symbol id="' +
+          name +
+          '" viewBox="0 0 24 24">' +
+          icon.replace(/^[\s\S]*?<svg[^>]*>/, '').replace('</svg>', '') +
+          '</symbol>'
+        );
+      })
+      .join('') +
+    '</svg>'
+  );
+}
+const symbols = sprite();
+const proof = (key, nonce) => createHmac('sha256', key).update(nonce).digest('hex');
+
+async function readBody(req, max) {
+  const parts = [];
+  let size = 0;
+  for await (const b of req) {
+    size += b.length;
+    check(size <= max, 'Request too large.');
+    parts.push(b);
+  }
+  return Buffer.concat(parts);
+}
+
+export function handler(
+  hub,
+  { remote = false, origin, onQuit, desktopCapture, analyze = describe } = {}
+) {
+  const scenes = createScenes(analyze);
+  if (!remote)
+    hub.breaks.setViews(() =>
+      desktopCapture?.status().running ? desktopCapture.current() : scenes.latest('owner')
+    );
+  let jobs = 0;
+  return async (req, res) => {
+    const address = origin || 'http://127.0.0.1:' + req.socket.localPort;
+    const send = (value, status = 200, type = 'application/json') => {
+      res.writeHead(status, { 'Content-Type': type });
+      res.end(type === 'application/json' ? JSON.stringify(value) : value);
+    };
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:"
+    );
+    res.setHeader(
+      'Permissions-Policy',
+      'microphone=(self), camera=(self), display-capture=(self), geolocation=()'
+    );
+    try {
+      if (req.headers.host !== new URL(address).host) return send({}, 403);
+      const url = new URL(req.url, address);
+      const path = url.pathname;
+      if (req.method === 'GET') {
+        if (path === '/icons.svg') return send(symbols, 200, types['.svg']);
+        if (!remote && path === '/instance' && /^[a-f0-9]{32}$/.test(url.searchParams.get('nonce'))) {
+          return send({ proof: proof(hub.ownerKey, url.searchParams.get('nonce')) });
+        }
+        if (!assets.has(path)) return send({}, 404);
+        const file = assets.get(path);
+        res.setHeader('Cache-Control', 'no-cache');
+        return send(readFileSync(file), 200, types[extname(file)]);
+      }
+      if (
+        req.method !== 'POST' ||
+        !path.startsWith('/api/') ||
+        req.headers.origin !== address ||
+        req.headers['x-athena'] !== '1'
+      )
+        return send({}, 403);
+      const op = path.slice(5);
+      const id = hub.authenticate(
+        req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1],
+        remote
+      );
+      if (!id && !(remote && op === 'pair')) return send({ locked: true, phone: remote }, 401);
+      const limit = op === 'listen' ? 960000 : op === 'wake' ? 112000 : op === 'vision' ? 420000 : 16384;
+      const raw = await readBody(req, limit);
+      const body = ['listen', 'vision', 'wake'].includes(op) ? {} : JSON.parse(raw);
+      check(body && typeof body === 'object' && !Array.isArray(body));
+      if (remote && op === 'pair') return send(hub.pair(body.code, body.label));
+      if (!remote && op === 'quit' && id === 'owner' && onQuit) {
+        res.once('finish', onQuit);
+        return send({ stopped: true });
+      }
+      if (jobs >= 8 && ['ask', 'speak', 'vision', 'listen', 'wake'].includes(op))
+        return send({ error: 'Athena is busy. Try again in a moment.' }, 429);
+      jobs++;
+      try {
+        if (op === 'listen' || op === 'wake') {
+          check(raw.length >= 4000 && raw.length % 2 === 0, 'I didn’t catch that. Try again.');
+          const pcm = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+          if (op === 'wake') return send({ detected: await detectWake(pcm) });
+          check(
+            pcm.some((x) => Math.abs(x) > 170),
+            'I heard only silence.'
+          );
+          const text = url.searchParams.has('activation')
+            ? await recognizeActivation(pcm, transcribe)
+            : await transcribe(pcm);
+          return send({ text });
+        }
+        if (op === 'speak') {
+          check(
+            typeof body.text === 'string' && body.text.length <= 480 && /[\p{L}\p{N}]/u.test(body.text)
+          );
+          return send(await synthesize(body.text, body.voice, body.speed), 200, 'audio/wav');
+        }
+        const local = !remote && id === 'owner' ? desktopCapture : null;
+        if (op === 'always') {
+          check(
+            local && typeof body.enabled === 'boolean',
+            'Desktop sharing is only available on the host PC.'
+          );
+          if (body.enabled) {
+            scenes.clear(id);
+            hub.endObservation('camera');
+            hub.endObservation('screen');
+            local.start();
+          } else local.stop();
+          return send(local.status());
+        }
+        if (op === 'vision') {
+          check(!local?.status().running, 'Desktop sharing is already active.');
+          const source = url.searchParams.get('source');
+          check(['screen', 'camera'].includes(source));
+          const observe = id === 'owner' && !remote ? hub.observe(source) : null;
+          const text = await scenes.sample(id, source, raw);
+          if (text) observe?.(text);
+          return send({ text });
+        }
+        if (op === 'blind') {
+          check(
+            body.source === undefined || ['screen', 'camera', 'apps', 'games'].includes(body.source)
+          );
+          if (id === 'owner' && !remote) {
+            for (const source of body.source ? [body.source] : ['camera', 'screen']) {
+              if (!local?.status().running || ['apps', 'games'].includes(source))
+                hub.endObservation(source);
+            }
+          }
+          scenes.clear(id, body.source);
+          return send({});
+        }
+        if (op === 'ask')
+          body.observations = local?.status().running ? local.current() : scenes.latest(id);
+        const result = await hub.handle(id, op, body);
+        if (op === 'state' && !remote && id === 'owner') result.focus = hub.breaks.status();
+        if (op === 'state' && local) result.desktopVision = local.status();
+        return send(result);
+      } finally {
+        jobs--;
+      }
+    } catch (e) {
+      if (e instanceof InputError) return send({ error: e.message }, 400);
+      if (e instanceof SyntaxError || e instanceof TypeError)
+        return send({ error: 'Invalid request or unavailable service.' }, 400);
+      console.warn('Request failed:', e?.name, e?.code || '');
+      send(
+        {
+          error: 'The local engine could not complete that request. Check the host and model settings.'
+        },
+        500
+      );
+    }
+  };
+}
+
+function listen(server, port, host) {
+  return new Promise((resolve, reject) => server.once('error', reject).listen(port, host, resolve));
+}
+async function main() {
+  if (existsSync(join(data, '.env'))) process.loadEnvFile(join(data, '.env'));
+  const port = Number(process.env.ATHENA_PORT || 47831);
+  const url = 'http://127.0.0.1:' + port;
+  const phonePath = join(data, 'phone.json');
+  const ts =
+    !process.env.ATHENA_PHONE_URL && existsSync(phonePath)
+      ? JSON.parse(readFileSync(phonePath, 'utf8'))
+      : undefined;
+  const phone = ts?.url || process.env.ATHENA_PHONE_URL;
+  const bind = ts?.ip || process.env.ATHENA_BIND;
+  const prefix = ts ? 'ts-' : '';
+  const hub = createHub(data, phone);
+  const desktopCapture = supportsDesktopCapture()
+    ? createAlways({ observe: hub.observe, endObservation: hub.endObservation })
+    : undefined;
+  const quit = () => {
+    hub.breaks.stop();
+    desktopCapture?.stop(true);
+    closeVoice();
+    stopVision();
+    process.exit(0);
+  };
+  const desktop = http.createServer(handler(hub, { onQuit: quit, desktopCapture }));
+  const launch = process.argv.includes('--open');
+  try {
+    await listen(desktop, port, '127.0.0.1');
+  } catch (e) {
+    if (!launch || e.code !== 'EADDRINUSE') throw e;
+    const nonce = randomBytes(16).toString('hex');
+    const r = await fetch(url + '/instance?nonce=' + nonce, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(2500)
+    });
+    check((await r.json()).proof === proof(hub.ownerKey, nonce), 'Another app is using the port.');
+  }
+  if (desktop.listening) {
+    desktopCapture?.start(true);
+    hub.breaks.start(notifyBreak);
+  }
+  const link = url + '/#' + hub.ownerKey;
+  if (desktop.listening && phone) {
+    try {
+      const u = new URL(phone);
+      check(
+        u.protocol === 'https:' && u.origin === phone && bind && !['0.0.0.0', '::'].includes(bind),
+        'Set an HTTPS origin and a specific private interface.'
+      );
+      const tls = {
+        cert: readFileSync(join(data, prefix + 'cert.pem')),
+        key: readFileSync(join(data, prefix + 'key.pem')),
+        minVersion: 'TLSv1.2'
+      };
+      await listen(
+        https.createServer(tls, handler(hub, { remote: true, origin: phone })),
+        Number(u.port || 443),
+        bind
+      );
+      console.log('Phone pairing enabled on', phone);
+    } catch (e) {
+      hub.disablePhone();
+      console.warn(
+        'Phone access is unavailable. Check the private interface and certificate.',
+        e.code || ''
+      );
+    }
+  }
+  if (launch) await openTarget(link);
+  else console.log('Private desktop link. Keep it on this PC.\n' + link);
+  if (!desktop.listening) return;
+  for (const s of ['SIGINT', 'SIGTERM']) process.once(s, quit);
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => {
+    console.error(e.message);
+    process.exit(1);
+  });
+}

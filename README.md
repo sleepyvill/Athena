@@ -1,0 +1,172 @@
+# Athena
+
+An English-speaking personal assistant that runs on your computer. Athena has a little owl called Pallas, likes astronomy, and gives practical advice with a dry sense of humor. She blinks and settles into a small open smile for each spoken reply. The background waveform follows her voice.
+
+[Desktop preview](examples/preview/desktop.png) · [Mobile preview](examples/preview/mobile.png) · [Voice sample](examples/preview/athena.wav)
+
+## Start here
+
+On a new PC, follow [installation](#installing-on-another-computer) first. Then run `npm run launch` from this directory or open your installed launcher. The launcher starts the local host if needed and opens an authenticated browser tab. Keep that private link on the PC.
+
+1. Select **Enable “Hey Athena”** once and grant microphone access. Say “Hey Athena, what time is it?” or say “Athena”, wait for the cue, then ask. You can always type or tap the large mic for a single turn.
+2. Open **Settings** to choose a voice, speed, name, microphone or audio output. Use the OS default output for earphones if your browser lacks output selection. The speaker button mutes replies.
+3. Enable **Keep listening after each reply** for follow-up questions without repeating her name. Tap the square or press Esc to end that conversation. Select the green wake control to turn off wake listening.
+4. Select the model name at the bottom left to switch providers. Use **Memory** for facts to keep, **History** for the conversation, and **Devices** for permissions and integrations.
+5. Use **Settings → Screen & camera** to share either view or both. On supported Linux PCs, **Keep screen & camera on** continues after the tab closes. The host remains available to paired clients until **Settings → Quit Athena on this PC**, Ctrl+C in a terminal launch, or logout. There is no boot or login service.
+
+### Voice and wake behavior
+
+The wake setting belongs to this browser. Athena tries to resume when you reopen the page. A suspended tab, a locked phone, an audio policy or a revoked microphone permission can require another tap. Keep a tab open for wake listening. The microphone indicator stays visible while enabled. The speaker icon controls reply audio separately.
+
+The browser detects speech and sends up to the opening three seconds of each candidate to the PC for [Sherpa-ONNX keyword spotting](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html). Only after a potential match does Whisper transcribe the utterance on the PC. The transcript must start with an invocation to submit a question. Other conversations are discarded. No audio files are saved. An accepted request follows normal chat, memory and device permissions. Background media and other speakers may trigger it. Wake detection pauses during replies and settings. Silence, accents, microphone levels and background noise affect recognition.
+
+With voice enabled, the first short phrase starts playing as the next is prepared. The answer appears at the start of playback. Model loading and synthesis can still take time. Muted replies and approval prompts appear immediately. A voice failure leaves the text available.
+
+The home screen draws the stars and halo once at display resolution. The WebGL 2 renderer draws all 32 sound waves in one pass and targets 60 frames per second. Under **Settings → Animation**, choose a 30, 60 or 90 fps limit for each browser. When hardware acceleration is unavailable, the Canvas renderer targets 30 fps. Opening a panel or hiding the tab pauses the animation. The system reduced-motion setting keeps the idle scene still.
+
+### Try saying
+
+| Request | What happens |
+| --- | --- |
+| “Remember that my favorite color is turquoise.” | Saves a note on this PC |
+| “What do you remember about me?” | Lists saved notes |
+| “Give me a plan for studying in 25 minutes.” | Uses the active conversation model |
+| “System status” or “What time is it?” | Checks the host directly |
+| “Open calculator” or “Open Firefox” | Requests an installed desktop app |
+| “List downloads” or “Open documents” | Lists up to eight visible entries or opens a standard home folder |
+| “Volume down”, “Set volume to 30 percent”, “Toggle mute” | Controls the host audio output |
+| “Play pause”, “Next track” | Sends a media command |
+| “Move the mouse right 100 pixels” | Moves the pointer on a supported desktop |
+| “New tab”, “Save”, “Copy”, “Paste”, “Undo”, “Select all”, “Find” | Sends a fixed shortcut after a three-second window to focus the target app |
+| “Turn on the desk lamp” or “Dim desk lamp to 40 percent” | Uses a device you added, with brightness for Home Assistant lights |
+| “What do you see?” | Reads the most recent local description from this client's active share |
+
+## Automatic learning and Insights
+
+On a new installation, enable **Memory → Preferences → Automatic learning** on the PC. A green dot on Memory indicates learning is on. The PC owner can pause with **Memory → Pause** or by saying “Pause learning.” You can enable individual sources or disable predictions separately. Existing conversations are not imported.
+
+- **Automatic notes** capture supported first-person statements in English, including “I’m learning Japanese,” “My favorite color is green,” “I prefer short answers,” and “I usually wake up at 7 am.” Athena labels notes with the date and source. Review, edit or remove them in **Memory**. Corrections to the same favorite, schedule or preference update the previous entry. Up to 100 notes are stored separately from manual notes. Some sensitive expressions are filtered, but detection is imperfect. Keep secrets out of chat.
+- **Observed activities** use the automatic break timer and any views you share. The host estimates activity from recognized foreground applications while automatic breaks are on. If learning and activity summaries are enabled, Athena keeps category counts by day and part of day. Consecutive samples count toward minutes. Overlapping sources share one timeline. Window titles, raw app names and live captions are excluded from the activity log.
+- **Personal predictions** use the past 30 days on this PC. A suggestion requires evidence on at least three separate days. Repeated sequences within 20 minutes and matches at the current time of day raise its rank. An activity pattern requires five observed minutes in the same part of the day on at least three days. For eligible short questions, the prediction system stores a daily fingerprint first and saves a draft only after the third day. Select a suggestion to edit it in the composer. Athena never submits a suggestion or executes it automatically. Dismiss a suggestion with its ×.
+- **Insights** displays the last seven days, activity estimates, likely next questions and patterns. Try “What will I ask next?”, “How was my day?”, “What are my habits?”, “How long have I been gaming?” or “What are my goals?” Answers about learned data are assembled on this PC. The system cannot know what you do outside its enabled sources or predict it with certainty.
+
+Learned notes and insights are available only to the PC owner. Local Qwen can use learned context when learning is enabled. For another provider, **Memory → Preferences** has a separate opt-in for sharing learned notes and patterns with the selected model. That choice resets on provider, model, endpoint or key changes. Regular messages, including a statement that causes a note to be saved, still go to your selected chat provider and may appear in shared history. Turns given learned context are kept out of paired-client history. Use **Erase learned data** to pause learning and remove automatic notes, estimates, drafts and prediction records. Clear chat history and manual notes separately.
+
+## Access and privacy
+
+Athena runs with your signed-in user's privileges. She has no administrator bypass. Direct commands go through a separate command parser. The chat model, web content, images and its own replies cannot grant permission or run programs. Permissions default to **Ask first**. **Allow** lets anyone speaking to a listening client trigger that category, so choose it only for low-risk actions. **Block** disables the category. One-time approvals expire after a minute. Stopping speech does not undo a command already dispatched.
+
+The desktop listener binds to `127.0.0.1:47831`. The browser stores an access key locally. **Lock this browser** removes it from that browser. Keep the project’s `.local/` directory private. It contains the desktop key and, after configuration, local JSON with chat history, preferences, notes, device credentials and any API key entered in Settings. The files are unencrypted and excluded from Git. Use a protected user account. To rotate the desktop key, quit Athena, remove `.local/owner.key` and relaunch. Revoke phones separately under **Devices → Phone sync**.
+
+Athena retains the last 50 chat turns. Paired clients see shared turns. The local model receives up to four recent turns and up to 12 relevant saved notes. Remote models receive up to six turns and up to 12 notes. Memory stores up to 60 explicit notes. Remove individual notes on the PC. Clear History separately to remove past mentions. Changing providers clears history and replaces any key saved through the UI. The voice, speed, name and device grants are shared. Mute, continuous listening, audio routing and tab sharing are per browser. The Linux desktop sharing preference and optional portal restore token live in `.local/desktop-vision.json` on the host PC.
+
+## Camera, screen and breaks
+
+Open **Settings → Screen & camera** or choose either icon beside the mic. Ask “What’s on my screen?”, “What do you see on camera?” or “What do you see?” for both views.
+
+- **Keep screen & camera on** uses a visible Linux desktop window. Approve the desktop source and camera through the operating system. Once both streams work, the host remembers your choice. You can close the browser and reopen it later. Quitting Athena ends capture. At the next launch Athena tries to reconnect, and the [desktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html) may ask again. **Stop sharing**, closing the sharing window, or **Stop all** disables automatic reconnection. Locking the browser alone leaves desktop sharing running. If a source fails, the window shows which one. Stop sharing and enable it again to retry.
+- **Just this tab** works in compatible browsers. Choose **Share both**, **Share screen** or **Share camera**. The card shows previews, captions and stop controls. Stop a single view with its icon or close the tab to release both. Browsers require fresh approval for [screen capture](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia) and a secure context for [microphone and camera](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia). A phone controls its own views and cannot activate the host sensors or retrieve the host’s live captions.
+
+Athena samples shared views about every 15 seconds and analyzes them locally with SmolVLM. Camera frames use up to 768 pixels on the longer edge and screen frames use up to 512. The model describes visible activities, objects, colors, positions and background. Details can be wrong. Descriptions expire after 45 seconds or clear on stop. No frames or recordings are saved.
+
+“Describe my camera in detail” works locally even with a text-only chat model. For other visual questions, local models can use fresh descriptions. With a cloud model, **Screen & camera → Include live descriptions** is a separate opt-in for sending current text descriptions and an activity estimate to that model from the owner PC. Images stay on the PC. A change of provider, model, key or endpoint resets this choice. The wording of a question determines whether Athena adds context, so even a phrase like “look at this” can cause a description to be shared when enabled. With sharing off, some camera and screen questions use local Qwen instead. Replies generated with live descriptions stay out of synced history.
+
+Persistent desktop sharing requires Python 3, PyGObject, GTK 3, GdkPixbuf, GStreamer with PipeWire and video conversion plugins, the Linux ScreenCast and [Camera](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Camera.html) portals, and the local vision model. Run `python3 src/desktop_capture.py --check` to check dependencies without starting capture. The option only appears on compatible hosts. Protected content, sleep, screen locking, device availability and system permissions can interrupt sharing.
+
+**Settings → Break reminders** is on by default. The host checks the foreground app about every ten seconds, using shared screen or camera activity when available. The home timer shows the current estimate and elapsed minutes. The default reminder is after 60 minutes. Choose **Only count gaming** or add extra process names if wanted. Save settings to change the interval or turn off checks. No keys or screenshots are recorded by the timer.
+
+One clock runs across browsers, even when no page is open. Missed intervals do not count. Five minutes without detected activity resets the clock. A focused app can remain idle, so these are estimates of PC use. An open page can speak the reminder. If no page claims it within 18 seconds, the host tries a generic local notification through the desktop, subject to OS settings. Linux needs `notify-send`. Ask “When is my next break?” for progress.
+
+## Models and APIs
+
+The supplied setup installs [Qwen3 4B Instruct](https://ollama.com/library/qwen3:4b-instruct), Whisper Base English, a [Sherpa-ONNX keyword spotter](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html), [Kokoro](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/kokoro.html) and SmolVLM 500M. No paid account is needed for these local models. Images, transcription and voice synthesis stay on the host regardless of chat model. The local chat engine tries GPU acceleration and releases the model after five minutes idle. Set `ATHENA_GPU=off` in `.local/.env` to use CPU chat.
+
+Choose an installed provider, enter a model ID accepted by that provider and use **Use model**. A remote provider receives chat text and saved context and may charge for requests. You can enter a key on your PC or use the indicated environment variable in `.local/.env`. Restart Athena after changing that file.
+
+| Choice | Configuration |
+| --- | --- |
+| On this PC | Included Qwen model |
+| [Ollama](https://docs.ollama.com/api/openai-compatibility) | Start Ollama locally and choose a downloaded model such as `qwen3:4b` |
+| Local API | Full loopback URL of a local OpenAI-compatible chat completions server, for example `http://127.0.0.1:1234/v1/chat/completions` |
+| [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) | `OPENAI_API_KEY` for Chat Completions models |
+| [Anthropic Claude](https://platform.claude.com/docs/en/api/messages/create) | `ANTHROPIC_API_KEY` |
+| [OpenRouter](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request) | `OPENROUTER_API_KEY` and a provider/model ID |
+| [OpenCode Go](https://opencode.ai/docs/console/go/) | A workspace API key covered by Go. Use `OPENCODE_GO_API_KEY` or `OPENCODE_API_KEY`. |
+| [OpenCode Zen](https://opencode.ai/docs/zen/) | `OPENCODE_API_KEY` and a supported chat model. GPT and Claude IDs use their respective Responses and Messages routes. Other IDs use Chat Completions. |
+
+### OpenCode Go
+
+Open the model picker on your PC, choose **OpenCode Go**, and select a model. The default is **GLM-5.3-Flash**. **Refresh list** loads the [public Go chat catalog](https://opencode.ai/inference/go/v1/models) without a key. To use another ID, choose **Enter a model ID**. Both `kimi-k3` and `opencode-go/kimi-k3` work.
+
+Enter your [OpenCode Console](https://opencode.ai/console) workspace key or set it in `.local/.env`. Athena checks the saved Go key first, then `OPENCODE_GO_API_KEY`, then `OPENCODE_API_KEY`. **Check access** checks the subscription through the [Go usage endpoint](https://opencode.ai/docs/console/go/#usage) without sending a prompt, saving the key or changing the conversation. Individual models can still be restricted by workspace settings. Select **Use model** to save. A provider change clears the current chat.
+
+Go is intended for coding agents. Athena identifies itself as Athena and sends a stable conversation ID to [Go Chat Completions](https://opencode.ai/docs/console/harnesses/). Clearing history starts a new ID. The optional **Use local Qwen if Go reaches a rate limit** setting answers a rate-limited request (HTTP 429) on this PC. That answer stays out of cloud history. Athena does not retry against another remote service. The next question still uses Go. For entirely local chat, choose **On this PC**. [OpenCode limits free-tier chat to its own clients](https://opencode.ai/docs/console/api/inference/#authentication).
+
+## Phone sync
+
+The Android and iPhone companion is an installable web app. The PC must be on and reachable. Phone access is disabled until an HTTPS listener is configured. Never forward the desktop port to the network.
+
+### Private connection with Tailscale
+
+If you already use Tailscale, put the host and phones on your private tailnet and enable MagicDNS and HTTPS certificates. The following optional helper requests a certificate for your PC's Tailscale DNS name. That hostname appears in public certificate transparency records. See the [Tailscale certificate guide](https://tailscale.com/kb/1153/enabling-https) and [CLI reference](https://tailscale.com/docs/reference/tailscale-cli?tab=zsh).
+
+```sh
+npm run phone -- enable
+```
+
+Restart Athena. The phone listener binds to the Tailscale IPv4 address on port 47832. Renew the certificate before it expires by rerunning the helper and restarting. Use `npm run phone -- off` and restart to disable this listener.
+
+### Existing trusted HTTPS certificate
+
+Alternatively, place a certificate chain and its private key in `.local/cert.pem` and `.local/key.pem`. Choose a DNS name that resolves on your phones to the host's private IP, with a certificate valid for that name and trusted by the phones. Set the following in `.local/.env` using your own values and restart. Use the origin without a trailing slash.
+
+```dotenv
+ATHENA_PHONE_URL=https://athena.example.com:47832
+ATHENA_BIND=192.0.2.42
+```
+
+### Pair and revoke
+
+1. On the PC, open **Devices → Phone sync**. Open the displayed private HTTPS address on the phone. Add the page to the home screen using Safari's Share menu on iPhone or the browser installation menu on Android. Open the installed app before pairing if it has separate storage.
+2. On the PC, choose **Create pairing code**. Enter the code on the phone within two minutes. It allows five guesses and works once.
+3. Conversation, notes and profile changes sync while connected. A paired phone can use the selected chat provider, including paid calls. It can only operate devices explicitly marked **Share with phones**. Desktop controls, credentials, model selection and permission changes stay on the host.
+4. Select **Revoke** beside a phone to block further requests. If the private interface or certificate is unavailable the host continues in desktop-only mode.
+
+## Lights, boards and other hardware
+
+Open **Devices → Add device**, choose a connection and supply a unique spoken name. Check with a low-risk test lamp. Hardware must expose a supported control path.
+
+- **Home Assistant** uses its [REST API](https://developers.home-assistant.io/docs/api/rest/). Enter the server origin, a long-lived token for a dedicated low-privilege account and an entity such as `light.desk`. Lights, switches and input booleans are supported. State is checked after commands.
+- **MQTT** publishes one non-retained message with QoS 1 to the configured topic. Use an authenticated TLS broker and restrict its account to that topic. Acknowledgement means the broker accepted the request. A Raspberry Pi example is in [pi-led.py](examples/pi-led.py). It uses `paho-mqtt` 2.x and `gpiozero` with `MQTT_HOST`, `MQTT_USER` and `MQTT_PASSWORD`. For Orange Pi, use an MQTT subscriber suited to the board's GPIO driver. The default commands are `ON` and `OFF`.
+- **USB serial** sends one newline-terminated command to an enumerated port. Try the [Arduino onboard LED sketch](examples/AthenaLED/AthenaLED.ino) at 9600 baud. The OS must grant serial access. Close other serial monitors first. Opening the port can reset the board. The app reports the write, with no guarantee of a physical state change.
+- **Custom routines** let the owner map spoken names to fixed local executable paths and arguments in `.local/routines.json`. See [the example](examples/routines.json). Restart and say “Run open my editor”. Only configure programs you trust. No model-generated arguments or arbitrary shell text are executed. Leave approval on for routines.
+
+Use supported smart lighting and onboard LEDs for experiments. Do not connect hazardous or safety-critical equipment.
+
+## Installing on another computer
+
+Use Node.js 22.14 or later, npm, curl and tar with bzip2 support. Allow about 5 GB of disk space and additional working room for downloads. These commands install dependencies and fetch checksum-pinned models into `models/`.
+
+```sh
+npm ci
+npm run setup
+npm run launch
+```
+
+Windows can use `Athena.cmd`. macOS and Linux can use `./Athena.command`. Linux users can install the user-level launcher with `npm run install:linux`. It points at this project folder, so reinstall it if you move the folder. To remove it, delete the `athena-local.desktop` entry in your local applications directory. To run without opening a browser, `npm start` prints the private desktop URL.
+
+The host has adapters for Windows, Linux and macOS. Linux audio uses `pactl` and `playerctl`. Keyboard, pointer and game tracking use Hyprland or X11 with `xdotool`. Other Wayland desktops may restrict input control. macOS input may need Accessibility permission and `cliclick` for the pointer. Windows uses PowerShell and installed applications. Special folder names and available apps vary. The built-in vision binaries cover Linux x64, macOS x64 and arm64, and Windows x64 and arm64. Use `npm run setup -- --no-vision` if you need voice and chat only. The package depends on compatible native binaries.
+
+## Verification
+
+```sh
+npm test
+npm run test:voice
+npx playwright install chromium --only-shell
+npm run test:browser
+npm run test:wake
+```
+
+The wake test uses a synthetic microphone, local keyword recognition and local speech models. It checks both wake styles, a delayed voice response and microphone release. For Firefox coverage, run `npx playwright install firefox` and `TEST_BROWSER=firefox npm run test:browser`. Use the same environment variable for the wake test. The Linux desktop test `python3 test/desktop_fixture.py` uses GTK Broadway, a private D-Bus session, simulated permission responses and GStreamer test video. It requires `broadwayd`, `dbus-run-session` and `videotestsrc`.
+
+Run `TEST_AUDIO=yes npm run test:browser` on Linux after the voice test to include a synthesized microphone fixture, speech playback, local chat, a simulated camera and a canvas screen fixture. Browser tests use a temporary profile. Service tests use local HTTP, HTTPS and MQTT fixtures. The Linux serial test uses a Python 3 virtual terminal. The HTTPS fixture needs OpenSSL. Real device compatibility and provider availability depend on your setup.
