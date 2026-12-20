@@ -168,8 +168,12 @@ export function renderPanel(name, s, ui) {
           : '<p>Run npm run setup on the PC to add wake detection.</p>'
       }
       ${s.engines.hearing ? wide('calibrateVoice', icon('audio-lines') + (ui.calibrated() ? ' Voice calibrated · Manage' : ' Calibrate my voice'), false) : ''}
-      ${check('Keep listening after each reply', 'handsfree', localStorage.handsfree === 'yes')}
-      <p>Starts after you tap the mic. Stop with the square, Esc, or by leaving the tab.</p>
+      ${check('Keep listening after each reply', 'handsfree', localStorage.handsfree !== 'no')}
+      <div id="followSettings" ${localStorage.handsfree === 'no' ? 'hidden' : ''}>
+        <label for="followSeconds">Wait for your next question</label>
+        <select id="followSeconds">${[8, 20, 60, 120].map((seconds) => option(seconds, seconds < 60 ? seconds + ' seconds' : seconds === 60 ? '1 minute' : '2 minutes', ui.followSeconds())).join('')}</select>
+        <p>After a voice reply, speak without saying Athena again. Nearby voices can also count as questions. Say “That’s all” to return to standby or “Stop listening” to turn off the microphone. Leaving the tab ends follow-ups.</p>
+      </div>
       <button id="audioDevices" class="wide">${icon('headphones')} Choose audio devices</button>
       <div id="audioMenus"></div>
       <form id="preferences">
@@ -262,7 +266,11 @@ export function renderPanel(name, s, ui) {
     if ($('#wakeSetting')) $('#wakeSetting').onchange = ui.toggleWake;
     if ($('#focusNow'))
       $('#focusNow').textContent = $('#breakStatus').hidden ? 'Paused' : $('#breakStatus').title;
-    $('#handsfree').onchange = (e) => (localStorage.handsfree = e.target.checked ? 'yes' : 'no');
+    $('#handsfree').onchange = (e) => {
+      localStorage.handsfree = e.target.checked ? 'yes' : 'no';
+      $('#followSettings').hidden = !e.target.checked;
+    };
+    $('#followSeconds').onchange = (e) => (localStorage.followSeconds = e.target.value);
     click('#preview', () => preview(profile()));
     click('#modelPage', () => open('model'));
     if (s.owner) click('#learningPage', () => open('learning'));

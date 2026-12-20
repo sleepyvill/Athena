@@ -80,7 +80,84 @@ try {
   await page.goto('http://127.0.0.1:' + server.address().port + '/#' + hub.ownerKey);
   await page.waitForSelector('#status.on');
   assert.equal(await page.evaluate(() => window.streams.length), 0);
-  if (process.argv.includes('--questions')) {
+  if (process.argv.includes('--timeout')) {
+    await page.click('[data-panel=settings]');
+    assert.equal(await page.isChecked('#handsfree'), true);
+    assert.equal(await page.inputValue('#followSeconds'), '20');
+    await page.selectOption('#followSeconds', '8');
+    await page.click('#close');
+    await page.click('#sound');
+    const wav = (await synthesize('What time is it?')).toString('base64');
+    let listens = 0;
+    await page.route('**/api/listen', (r) => {
+      listens++;
+      return r.fulfill({ json: { text: 'What time is it?' } });
+    });
+    const start = async () => {
+      await page.click('#mic');
+      await page.waitForSelector('#mic[data-mode=listen]');
+      await page.evaluate((data) => window.sayFixture(data), wav);
+      await page.waitForSelector('#followTimer:not([hidden])');
+    };
+    await start();
+    const reply = await page.textContent('#reply');
+    assert.match(reply, /It's/);
+    await page.waitForSelector('#mic[data-mode=idle]', { timeout: 11000 });
+    assert.equal(await page.textContent('#reply'), reply);
+    assert.equal(listens, 1);
+    assert.equal(await page.evaluate(() => window.streams.some((d) => d.stream.active)), false);
+    await start();
+    await page.click('#endConversation');
+    assert.equal(await page.getAttribute('#mic', 'data-mode'), 'idle');
+    await start();
+    await page.fill('#message', 'I want to type');
+    assert.equal(await page.getAttribute('#mic', 'data-mode'), 'idle');
+    assert.equal(await page.evaluate(() => window.streams.some((d) => d.stream.active)), false);
+    assert.equal(listens, 3);
+    assert.deepEqual(errors, []);
+    console.log('Settings, silence timeout, retained answer, manual end and typing passed.');
+  } else if (process.argv.includes('--conversation')) {
+    page.on('response', async (r) => {
+      if (r.url().includes('/api/listen')) console.log('Synthetic transcript', await r.json());
+    });
+    // One real wake request, then multiple turns without using her name.
+    const follow = () =>
+      page.waitForSelector(
+        '#dialogue:has(#endConversation:not([hidden])) + .controls #mic[data-mode=listen]'
+      );
+    const ask = async (phrase) => {
+      const next = page.waitForRequest((r) => r.url().endsWith('/api/ask'));
+      await play(phrase);
+      await next;
+      await follow();
+    };
+    await page.click('#wakeToggle');
+    await page.waitForSelector('#wakeToggle[data-state=on]');
+    await ask('Hey Athena, what time is it?');
+    assert.match(await page.textContent('#reply'), /It's/);
+    await ask('What day is it?');
+    const answer = await page.textContent('#reply');
+    assert.match(answer, /Today is/);
+    await play('Repeat that.');
+    await page.waitForSelector('#character.speaking');
+    await follow();
+    assert.equal(await page.textContent('#reply'), answer);
+    await play("That's all.");
+    await page.waitForSelector('#mic[data-mode=idle]');
+    assert.equal(await page.getAttribute('#wakeToggle', 'data-state'), 'on');
+    assert.equal(await page.textContent('#reply'), answer);
+    assert.equal(asked.length, 2);
+    await page.click('#mic');
+    await page.waitForSelector('#mic[data-mode=listen]');
+    await ask('What time is it?');
+    await play('Stop listening.');
+    await page.waitForSelector('#wakeToggle[data-state=off]');
+    assert.equal(await page.evaluate(() => window.streams.some((d) => d.stream.active)), false);
+    assert.equal(asked.length, 3);
+    assert.deepEqual(errors, []);
+    console.log('One wake, follow-up, repeat, standby, tap, and voice microphone shutdown passed.');
+  } else if (process.argv.includes('--questions')) {
+    await page.evaluate(() => (localStorage.handsfree = 'no'));
     // Exercise the actual microphone worklet and offline recognizer without
     // dispatching a question to chat or executing an action.
     await page.route('**/api/ask', (r) => r.fulfill({ json: { reply: 'Okay.' } }));
@@ -194,6 +271,8 @@ try {
     allow();
     await page.waitForSelector('#character.speaking');
     assert.match(await page.textContent('#reply'), /It's/);
+    await page.waitForSelector('#mic[data-mode=listen]');
+    await page.click('#endConversation');
     await page.waitForSelector('#mic[data-mode=idle]');
     await page.waitForTimeout(600);
     const standalone = detect();

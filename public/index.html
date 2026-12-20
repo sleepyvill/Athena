@@ -77,6 +77,13 @@
         <h1 id="reply">Hello, I’m Athena.</h1>
         <div id="voiceHint">
           <div id="hint">Tap the mic to talk</div>
+          <button id="endConversation" hidden title="End conversation and return to standby">
+            <svg aria-hidden="true"><use href="/icons.svg#square"></use></svg>End chat<span
+              id="followTimer"
+              hidden
+              aria-hidden="true"
+            ></span>
+          </button>
           <button id="wakeToggle" hidden aria-pressed="false">
             <svg><use href="/icons.svg#audio-lines"></use></svg><span>Enable “Hey Athena”</span>
           </button>

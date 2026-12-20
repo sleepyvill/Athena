@@ -1124,6 +1124,7 @@ dialog #notice {
   flex-wrap: wrap;
   column-gap: 12px;
 }
+#endConversation,
 #wakeToggle,
 #breakStatus {
   display: inline-flex;
@@ -1136,11 +1137,34 @@ dialog #notice {
   font-size: 12px;
   color: #ded0fc;
 }
+#endConversation svg,
 #wakeToggle svg,
 #breakStatus svg {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
+}
+#endConversation:not([hidden]) + #wakeToggle {
+  display: none;
+}
+#followTimer {
+  position: absolute;
+  inset: auto 9px 0;
+  height: 2px;
+  transform-origin: left;
+  background: #d5bcff;
+}
+#endConversation {
+  position: relative;
+  overflow: hidden;
+  color: #f1eaff;
+  border-color: #c3a2ff80;
+  background: #9b73ec26;
+}
+#endConversation svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
 }
 #wakeToggle[data-state='on'] {
   color: #9bf4d9;
@@ -1150,6 +1174,7 @@ dialog #notice {
 #wakeToggle[data-state='paused'] {
   color: #ffcf9e;
 }
+#endConversation:hover,
 #wakeToggle:hover,
 #breakStatus:hover {
   background: #b694ff22;
@@ -1199,6 +1224,7 @@ dialog #notice {
   #voiceHint #hint {
     font-size: 12px;
   }
+  #endConversation,
   #wakeToggle {
     font-size: 11px;
     padding: 4px 6px;

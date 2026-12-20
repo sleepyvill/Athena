@@ -228,7 +228,8 @@ try {
     const heard = await (await result).json();
     console.log('Microphone transcription:', heard);
     assert.match(heard.text, /one step|help you/i);
-    await page.waitForSelector('#mic[data-mode=idle]', { timeout: 90000 });
+    await page.waitForSelector('#endConversation:not([hidden])', { timeout: 90000 });
+    await page.click('#endConversation');
     console.log('Reply:', await page.textContent('#reply'));
     await page.click('#sound');
     await ask('What time is it?');

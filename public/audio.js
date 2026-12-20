@@ -59,7 +59,7 @@ export function rms(frame) {
   for (const v of frame) sum += v * v;
   return Math.sqrt(sum / frame.length);
 }
-export async function listen(onStart, standby, sensitivity = 0.014) {
+export async function listen(onStart, standby, sensitivity = 0.014, followSeconds = 0, onSpeech) {
   if (!navigator.mediaDevices?.getUserMedia || !context.audioWorklet)
     throw new Error('Microphone capture needs a supported browser on localhost or HTTPS.');
   const current = version;
@@ -80,29 +80,54 @@ export async function listen(onStart, standby, sensitivity = 0.014) {
     source.connect(node);
     node.connect(context.destination);
     let speech = 0;
+    const seconds = 1024 / context.sampleRate;
+    const preRoll = Math.ceil(0.48 / seconds);
+    let waiting = followSeconds > 0;
+    let confidence = 0;
     const send = await new Promise((resolve) => {
       end = resolve;
       let duration = 0,
         silent = 0;
-      timer = setTimeout(() => end?.(true), 29000);
+      const limit = () => setTimeout(() => resolve(true), 29000);
+      timer = waiting ? setTimeout(() => resolve(false), followSeconds * 1000) : limit();
       node.port.onmessage = ({ data: { filtered: data, speech: waveform } }) => {
         if (!end || version !== current) return;
-        const loud = rms(data),
-          seconds = data.length / context.sampleRate;
+        const loud = rms(data);
         level(loud * 8);
         filtered.push(data);
         input.push(waveform);
+        // Keep just the onset until sustained speech. A click must not
+        // open a turn or send the entire pause to the recognizer.
+        if (waiting) {
+          if (input.length > preRoll) {
+            input.shift();
+            filtered.shift();
+          }
+          confidence = Math.max(0, confidence + (loud > sensitivity ? seconds : -seconds));
+          if (confidence < 0.1) return;
+          waiting = false;
+          clearTimeout(timer);
+          timer = limit();
+          speech = confidence;
+          duration = input.length * seconds;
+          onSpeech?.();
+          return;
+        }
         duration += seconds;
         if (loud > sensitivity) {
           speech += seconds;
           silent = 0;
         } else silent += seconds;
-        if ((speech > 0.14 && silent > 0.95) || duration >= 28 || (speech === 0 && duration > 9))
+        if (
+          ((followSeconds || speech > 0.14) && silent > 0.95) ||
+          duration >= 28 ||
+          (speech === 0 && duration > 9)
+        )
           resolve(true);
       };
       onStart();
     });
-    if (!send) return;
+    if (!send || waiting) return;
     if (!speech) throw new Error('I heard only silence.');
     // Leave context before the first phoneme even if speech started on mic open.
     const words = toPcm(input, context.sampleRate);

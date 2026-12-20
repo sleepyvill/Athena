@@ -16,6 +16,7 @@ const ui = {
   close,
   preview,
   toggleWake,
+  followSeconds,
   calibrated: () => !!voiceProfile(),
   calibrate: (signal, show) =>
     calibrate(signal, standby.stream(), show).then((saved) => {
@@ -93,11 +94,42 @@ const standby = wakeListener({
     if (mode === 'idle' && !ticket) $('#hint').textContent = idleHint();
   },
   trigger(text) {
-    continuous = localStorage.handsfree === 'yes';
-    if (text) submit('ask', { text, voice: true, wake: true }, text);
+    continuous = localStorage.handsfree !== 'no' && !document.hidden;
+    if (text) voiceTurn(text, true);
     else startListening(true);
   }
 });
+function followSeconds() {
+  const n = Number(localStorage.followSeconds);
+  return [8, 20, 60, 120].includes(n) ? n : 20;
+}
+function voiceTurn(text, fromWake, follow = false) {
+  const phrase = text
+    .toLowerCase()
+    .replaceAll('’', "'")
+    .trim()
+    .replace(/^(?:hey[ ,]+)?athena[ ,]+/, '')
+    .replace(/[.!?]+$/, '')
+    .replace(/^please[, ]+|[, ]+please$/g, '');
+  const off = /^(?:stop listening|turn off (?:the |your )?(?:mic|microphone))$/.test(phrase);
+  if (
+    off ||
+    /^(?:that(?:'s| is) all(?: for now)?|end (?:the )?(?:chat|conversation)|go to sleep|goodbye|cancel|never mind|nevermind|stop)$/.test(
+      phrase
+    )
+  ) {
+    cancel();
+    if (off) standby.stop(true);
+    if (!follow) greet();
+    notify(off ? 'Microphone off' : 'Conversation ended');
+    return;
+  }
+  if (follow && /^(?:repeat that|say that again|could you repeat that)$/.test(phrase)) {
+    return present({ reply: $('#reply').textContent }, ++cycle, $('#question').textContent);
+  }
+  return submit('ask', { text, voice: true, wake: fromWake }, text);
+}
+$('#endConversation').onclick = () => cancel();
 function idleHint() {
   return standby.status() === 'on' ? 'Say “Athena” or tap the mic' : 'Tap the mic to talk';
 }
@@ -110,7 +142,11 @@ function toggleWake() {
 }
 $('#wakeToggle').onclick = toggleWake;
 window.addEventListener('storage', (e) => {
-  if (e.key === 'wakeWord' && !e.newValue) standby.stop();
+  if (e.key === 'wakeWord' && !e.newValue) {
+    if (continuous || mode === 'listen') cancel();
+    standby.stop();
+  }
+  if (e.key === 'handsfree' && e.newValue === 'no' && continuous) cancel();
 });
 $('#breakStatus').onclick = () => {
   open('settings');
@@ -247,7 +283,9 @@ function say(text, question = '') {
   $('#question').textContent = question;
   $('#question').hidden = !question;
 }
-function setMode(next, hint) {
+function setMode(next, hint, follow = false) {
+  $('#endConversation').hidden = !follow;
+  $('#followTimer').hidden = true;
   if (next !== mode) standby.suspend();
   mode = next;
   $('#hint').textContent = next === 'idle' && !ticket ? idleHint() : hint;
@@ -323,11 +361,17 @@ async function present(data, c, question = '') {
   }
   if (c !== cycle) return;
   waitingReply = undefined;
-  setMode('idle', 'Tap the mic to talk');
-  if (continuous && !document.hidden && !panel)
-    setTimeout(() => {
-      if (c === cycle) startListening();
-    }, 400);
+  if (!continuous || document.hidden || panel || localStorage.handsfree === 'no') {
+    continuous = false;
+    setMode('idle', idleHint());
+    return;
+  }
+  // Allow speaker echo to settle without briefly rearming the wake detector.
+  setMode('wait', 'Ready for a follow-up…', true);
+  if (!muted) await new Promise((resolve) => setTimeout(resolve, 220));
+  if (c !== cycle) return;
+  if (!continuous || document.hidden || panel) return cancel();
+  startListening(false, true);
 }
 async function submit(op, body, question = '') {
   if (!state || ticket) return;
@@ -350,25 +394,37 @@ async function submit(op, body, question = '') {
     }
   }
 }
-async function startListening(fromWake = false) {
+async function startListening(fromWake = false, follow = false) {
   if (!state || ticket) return;
   audio.wake();
   const c = ++cycle;
-  setMode('wait', 'Opening microphone…');
+  setMode('wait', 'Opening microphone…', follow);
   try {
     const recording = await audio.listen(
       () => {
         if (fromWake && !muted) audio.cue();
-        say('I’m listening.');
-        setMode('listen', 'Pause or tap to send');
+        if (!follow) say('I’m listening.');
+        setMode('listen', follow ? 'Listening · Just ask' : 'Pause or tap to send', follow);
+        if (follow) {
+          const timer = $('#followTimer');
+          timer.hidden = false;
+          timer.getAnimations().forEach((animation) => animation.cancel());
+          timer.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], {
+            duration: followSeconds() * 1000,
+            fill: 'forwards'
+          });
+        }
       },
       standby.stream(),
-      voiceProfile()?.sensitivity
+      voiceProfile()?.sensitivity,
+      follow ? followSeconds() : 0,
+      () => setMode('listen', 'Listening · Pause to send', true)
     );
-    if (!recording || c !== cycle) return;
+    if (c !== cycle) return;
+    if (!recording) return cancel();
     const { pcm, pattern } = recording;
-    say('Just a moment…');
-    setMode('wait', 'Transcribing on your PC');
+    if (!follow) say('Just a moment…');
+    setMode('wait', 'Transcribing on your PC', follow);
     if (!fromWake && personalMatch(pattern)) return startListening(true);
     const { text } = await request('listen', pcm);
     if (c !== cycle) return;
@@ -382,8 +438,9 @@ async function startListening(fromWake = false) {
         'I heard “he had been there”. If you meant “Hey Athena”, try Settings → Calibrate my voice.'
       );
     }
+    if (follow && !text) return cancel();
     if (!text) throw new Error('I didn’t catch that. Tap the mic and try again.');
-    await submit('ask', { text, voice: true, wake: fromWake }, text);
+    await voiceTurn(text, fromWake, follow);
   } catch (e) {
     if (c === cycle) {
       cancel();
@@ -400,7 +457,7 @@ function open(name) {
   $('#notice').hidden = true;
   panelController.abort();
   panelController = new AbortController();
-  if (mode === 'listen' || name === 'calibration') cancel();
+  if (mode === 'listen' || !$('#endConversation').hidden || name === 'calibration') cancel();
   standby.suspend();
   continuous = false;
   dismissChoices();
@@ -447,10 +504,14 @@ $('#sound').onclick = () => {
 $('#mic').onclick = () => {
   if (mode === 'listen') return audio.finish();
   if (mode !== 'idle') return cancel();
-  continuous = localStorage.handsfree === 'yes';
+  continuous = localStorage.handsfree !== 'no' && !document.hidden;
   startListening();
 };
-$('#message').oninput = () => ($('#send').disabled = !$('#message').value.trim() || !!ticket);
+$('#message').oninput = () => {
+  if (!$('#endConversation').hidden) cancel();
+  continuous = false;
+  $('#send').disabled = !$('#message').value.trim() || !!ticket;
+};
 $('#composer').onsubmit = (e) => {
   e.preventDefault();
   const text = $('#message').value.trim();
@@ -503,7 +564,10 @@ document.addEventListener('keydown', (e) => {
   }
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && mode === 'listen') cancel();
+  if (document.hidden) {
+    continuous = false;
+    if (mode === 'listen' || !$('#endConversation').hidden) cancel();
+  }
   if (!document.hidden && state) refresh().catch(() => connection(false));
 });
 window.addEventListener('pagehide', () => {

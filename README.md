@@ -8,9 +8,9 @@ An English-speaking personal assistant that runs on your computer. Athena has a 
 
 On a new PC, follow [installation](#installing-on-another-computer) first. Then run `npm run launch` from this directory or open your installed launcher. The launcher starts the local host if needed and opens an authenticated browser tab. Keep that private link on the PC.
 
-1. Select **Enable “Hey Athena”** once and grant microphone access. Say “Hey Athena, what time is it?” or say “Athena”, wait for the cue, then ask. You can always type or tap the large mic for a single turn.
+1. Select **Enable “Hey Athena”** once and grant microphone access. Say “Hey Athena, what time is it?” or say “Athena”, wait for the cue, then ask. You can also tap the large mic to start a conversation without a wake word.
 2. Open **Settings** to choose a voice, speed, name, microphone or audio output. Use the OS default output for earphones if your browser lacks output selection. The speaker button mutes replies.
-3. Enable **Keep listening after each reply** for follow-up questions without repeating her name. Tap the square or press Esc to end that conversation. Select the green wake control to turn off wake listening.
+3. When you see **Listening · Just ask**, speak normally. You have 20 seconds to start the next question after each reply. Say “That’s all” or tap **End chat** to return to standby. Say “Stop listening” during a listening turn to disable wake listening too.
 4. Select the model name at the bottom left to switch providers. Use **Memory** for facts to keep, **History** for the conversation, and **Devices** for permissions and integrations.
 5. Use **Settings → Screen & camera** to share either view or both. On supported Linux PCs, **Keep screen & camera on** continues after the tab closes. The host remains available to paired clients until **Settings → Quit Athena on this PC**, Ctrl+C in a terminal launch, or logout. There is no boot or login service.
 
@@ -28,7 +28,11 @@ Only the most recent microphone calibration is kept, in this browser’s local s
 
 The wake setting belongs to this browser. Athena tries to resume when you reopen the page. A suspended tab, a locked phone, an audio policy or a revoked microphone permission can require another tap. Keep a tab open for wake listening. The microphone indicator stays visible while enabled. The speaker icon controls reply audio separately.
 
-The browser detects speech and sends up to the opening three seconds of each candidate to the PC for [Sherpa-ONNX keyword spotting](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html). Only after a potential match does the local speech recognizer transcribe the utterance on the PC. The transcript must start with an invocation to submit a question. Other conversations are discarded. No audio files are saved. An accepted request follows normal chat, memory and device permissions. Background media and other speakers may trigger it. Wake detection pauses during replies and settings. Silence, accents, microphone levels and background noise affect recognition.
+**Follow-ups** are on by default for voice conversations unless you previously switched them off. In **Settings → Voice & conversation**, choose 8, 20, 60 or 120 seconds or disable **Keep listening after each reply**. The line under **End chat** shows the time left to start speaking. Silence leaves the last answer on screen. Say “Repeat that” during a follow-up to replay the last answer without a new chat request. Start typing, press Escape, open settings or switch tabs to end follow-ups. A pending permission prompt requires a manual choice. Typed questions do not start the microphone.
+
+During this window, speech from anyone nearby can count as a question. The browser keeps a rolling half-second of audio until it detects sustained speech. A silent timeout sends no follow-up. Speech is transcribed on the PC, then questions follow the selected chat provider and learning settings. Wait until playback finishes before speaking.
+
+**In wake standby**, the browser detects speech and sends up to the opening three seconds of each candidate to the PC for [Sherpa-ONNX keyword spotting](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html). Only after a potential match does the local speech recognizer transcribe the utterance on the PC. The transcript must start with an invocation to submit a question. Other conversations are discarded. No audio files are saved. An accepted request follows normal chat, memory and device permissions. Background media and other speakers may trigger it. Wake detection pauses during replies and settings. Silence, accents, microphone levels and background noise affect recognition.
 
 With voice enabled, the first short phrase starts playing as the next is prepared. The answer appears at the start of playback. Model loading and synthesis can still take time. Muted replies and approval prompts appear immediately. A voice failure leaves the text available.
 
@@ -180,6 +184,8 @@ npm run test:wake
 npm run test:wake -- --calibration
 npm run test:wake -- --calibration --noise
 npm run test:wake -- --questions --noise
+npm run test:wake -- --conversation
+npm run test:wake -- --timeout
 ```
 
 The wake test uses a synthetic microphone, local keyword recognition and local speech models. It checks both wake styles, a delayed voice response and microphone release. For Firefox coverage, run `npx playwright install firefox` and `TEST_BROWSER=firefox npm run test:browser`. Use the same environment variable for the wake test. The Linux desktop test `python3 test/desktop_fixture.py` uses GTK Broadway, a private D-Bus session, simulated permission responses and GStreamer test video. It requires `broadwayd`, `dbus-run-session` and `videotestsrc`.
