@@ -291,34 +291,39 @@ export async function calibrate(signal, standby, show) {
     await ctx.audioWorklet.addModule('/capture.js');
     if (signal.aborted) return;
     source = ctx.createMediaStreamSource(stream);
-    node = new AudioWorkletNode(ctx, 'recorder');
+    node = new AudioWorkletNode(ctx, 'recorder', { processorOptions: { calibration: true } });
     source.connect(node);
     node.connect(ctx.destination);
     const dt = 1024 / ctx.sampleRate,
       samples = [],
       noise = [];
-    let threshold,
+    let elapsed = 0,
+      threshold,
       frames = [],
       pre = [],
       quiet = 0,
       delay = 0,
       levels = [];
-    show('Stay quiet for a moment', 0, 0);
+    show('Filtering background noise…', 0, 0);
     await new Promise((resolve, reject) => {
       const fail = (message) => reject(new Error(message));
       signal.addEventListener('abort', resolve, { once: true });
       stream.getAudioTracks()[0].onended = () =>
         fail('Microphone disconnected. Check the input and retry.');
-      timeout = setTimeout(() => fail('Calibration timed out. Try again in a quieter spot.'), 45000);
+      timeout = setTimeout(
+        () => fail('No clear greeting detected. Move closer to the mic and try again.'),
+        45000
+      );
       node.port.onmessage = ({ data }) => {
         if (signal.aborted || samples.length === 3) return;
         const volume = rms(data);
         if (threshold === undefined) {
+          elapsed += dt;
+          if (elapsed < 0.7) return;
           noise.push(volume);
-          if (noise.length * dt < 0.8) return;
+          if (elapsed < 1.2) return;
           noise.sort((a, b) => a - b);
-          threshold = Math.max(0.003, noise[Math.floor(noise.length * 0.8)] * 3);
-          if (threshold > 0.055) return fail('Too much background sound. Try a quieter spot.');
+          threshold = Math.max(0.003, noise[Math.floor(noise.length * 0.75)] * 1.9);
         }
         if (delay > 0) {
           delay -= dt;

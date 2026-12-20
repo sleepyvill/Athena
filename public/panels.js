@@ -93,7 +93,7 @@ export function renderPanel(name, s, ui) {
     return;
   }
   if (name === 'calibration') {
-    html(`<p>Use your usual microphone and speaking distance. Start in silence, then say “Hey Athena” three times, once at each prompt.</p>
+    html(`<p>Keep your usual background sounds on. Pause while Athena learns the room noise, then say “Hey Athena” once at each of the three prompts.</p>
       <section id="voiceTrainer">
         <div id="calProgress" aria-label="Calibration progress"><i></i><i></i><i></i></div>
         <h3 id="calPrompt" role="status">Ready to calibrate</h3>

@@ -28,7 +28,7 @@ try {
     if (r.url().endsWith('/api/ask')) asked.push(r.postDataJSON().text);
   });
   // Only locally synthesized WAVs enter this test graph. Never touch a physical mic.
-  await page.addInitScript(() => {
+  await page.addInitScript((noisy) => {
     window.streams = [];
     navigator.mediaDevices.getUserMedia = async () => {
       const ctx = (window.testAudio ??= new AudioContext());
@@ -39,21 +39,37 @@ try {
       ambient.offset.value = 0.00001;
       ambient.connect(dest);
       ambient.start();
+      if (noisy) {
+        const fan = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const channel = fan.getChannelData(0);
+        let seed = 51;
+        for (let i = 0; i < channel.length; i++) {
+          seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+          channel[i] =
+            0.045 * Math.sin((2 * Math.PI * 180 * i) / ctx.sampleRate) + 0.024 * (seed / 2147483648 - 1);
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = fan;
+        source.loop = true;
+        source.connect(dest);
+        source.start();
+      }
       window.streams.push(dest);
       return dest.stream;
     };
-    window.sayFixture = async (b64) => {
+    window.sayFixture = async (b64, speed = 1) => {
       const ctx = window.testAudio;
       const wav = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const source = ctx.createBufferSource();
       source.buffer = await ctx.decodeAudioData(wav.buffer);
+      source.playbackRate.value = speed;
       for (const dest of window.streams) if (dest.stream.active) source.connect(dest);
       await new Promise((resolve) => {
         source.onended = resolve;
         source.start(ctx.currentTime + 0.15);
       });
     };
-  });
+  }, process.argv.includes('--noise'));
   const calibration = process.argv.includes('--calibration');
   // Generate before starting the mic so model load time can't consume the recording window.
   const greeting = calibration && (await synthesize('Hey Athena!', 3));
@@ -89,31 +105,16 @@ try {
     assert.equal(transmitted, 0);
     // Compare against an actual negative utterance and a slightly faster greeting.
     const negative = await synthesize('He had been there.', 3);
-    const matched = await page.evaluate(
-      async ([positive, other]) => {
-        const { personalMatch } = await import('/wake.js');
-        const match = (data, speed) => {
-          const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-          const pcm = new Int16Array(bytes.buffer, 44);
-          const stride = (new DataView(bytes.buffer).getUint32(24, true) / 16000) * speed;
-          return personalMatch(
-            Int16Array.from(
-              { length: Math.floor(pcm.length / stride) },
-              (_, i) => pcm[Math.floor(i * stride)]
-            )
-          );
-        };
-        return [match(positive, 1.02), match(other, 1)];
-      },
-      [greeting.toString('base64'), negative.toString('base64')]
-    );
-    assert.deepEqual(matched, [true, false]);
     assert.equal(await page.evaluate(() => window.streams.some((s) => s.stream.active)), false);
     await page.click('#recordVoice');
     await page.waitForSelector('#wakeToggle[data-state=on]');
     await page.route('**/api/wake', (r) => r.fulfill({ json: { detected: false } }));
     await page.route('**/api/listen*', (r) => r.fulfill({ json: { text: 'He had been there.' } }));
-    await play('Hey Athena!');
+    const rejected = page.waitForResponse((r) => r.url().endsWith('/api/wake'));
+    await page.evaluate((data) => window.sayFixture(data), negative.toString('base64'));
+    await rejected;
+    assert.equal(await page.getAttribute('#mic', 'data-mode'), 'idle');
+    await page.evaluate((data) => window.sayFixture(data, 1.02), greeting.toString('base64'));
     await page.waitForSelector('#mic[data-mode=listen]');
     await page.keyboard.press('Escape');
     await page.click('#wakeToggle');

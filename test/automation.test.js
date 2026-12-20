@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
@@ -126,4 +127,44 @@ test('wake routing requires a leading invocation and preserves the actual questi
     ''
   ])
     assert.equal(wakeCommand(phrase), null);
+});
+
+test('microphone filter attenuates steady noise by at least 20 dB and preserves a new tone', () => {
+  for (const sampleRate of [44100, 48000])
+    for (const calibration of [false, true]) {
+      let Recorder;
+      const frames = [];
+      vm.runInNewContext(readFileSync('public/capture.js', 'utf8'), {
+        sampleRate,
+        registerProcessor: (name, ctor) => (Recorder = ctor),
+        AudioWorkletProcessor: class {
+          port = {
+            postMessage(data) {
+              frames.push(data.slice());
+            }
+          };
+        }
+      });
+      const w = new Recorder({ processorOptions: { calibration } });
+      // Simulate fan hum and hiss with a short swept tone in the speech band.
+      let seed = 51;
+      const signal = Float32Array.from({ length: sampleRate * 4 }, (_, i) => {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        const t = i / sampleRate;
+        return (
+          0.045 * Math.sin(2 * Math.PI * 180 * t) +
+          0.024 * (seed / 2147483648 - 1) +
+          (t > 2 && t < 2.6 ? 0.12 * Math.sin((620 + 45 * t) * 2 * Math.PI * t) : 0)
+        );
+      });
+      for (let i = 0; i < signal.length; i += 128) w.process([[signal.subarray(i, i + 128)]]);
+      const result = Float32Array.from(frames.flatMap((f) => [...f]));
+      function rms(a, b, c) {
+        const s = a.slice(b * sampleRate, c * sampleRate);
+        return Math.sqrt(s.reduce((n, v) => n + v * v, 0) / s.length);
+      }
+
+      assert.ok(rms(result, 0.9, 1.7) < rms(signal, 0.9, 1.7) * 0.1);
+      assert.ok(Math.abs(rms(result, 2.1, 2.55) - 0.12 / Math.SQRT2) < 0.01);
+    }
 });
