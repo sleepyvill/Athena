@@ -53,6 +53,9 @@ export function renderPanel(name, s, ui) {
   const { $, icon, request, open, close, notify, refresh, login, awareness, preview, submit } = ui;
   $('#title').textContent = titles[name];
   const target = $('#panel');
+  const changePC = /AthenaCompanion\//.test(navigator.userAgent)
+    ? '<a class="wide changePC" href="athena-setup://change">Change PC</a>'
+    : '';
   const html = (content) => (target.innerHTML = content);
   const run = (fn) => async (e) => {
     e.preventDefault();
@@ -82,7 +85,7 @@ export function renderPanel(name, s, ui) {
     html(`<p>${phone ? 'On your PC, open Devices → Phone sync and create a pairing code. This phone will see shared memories and chat history.' : 'Open the Athena launcher on this PC to connect automatically. You can also enter the private key from .local/owner.key.'}</p>
       <form id="login">${phone ? field('Device name', 'label', 'My phone') : ''}
       ${field(phone ? 'Pairing code' : 'Desktop key', 'code', '', 'password', phone ? 'required inputmode="numeric" maxlength="8"' : 'required autocomplete="off"')}
-      ${wide('connect', 'Connect')}</form>`);
+      ${wide('connect', 'Connect')}</form>${phone ? changePC : ''}`);
     form('#login', async (body) => login(phone ? (await request('pair', body)).key : body.code.trim()));
     return;
   }
@@ -248,7 +251,7 @@ export function renderPanel(name, s, ui) {
         )
         .join('')}
       <p>Audio and image processing runs on the host PC. The system sound output controls where you hear Athena.</p>
-      ${wide('logout', icon('lock') + ' Lock this browser', false)}
+      ${wide('logout', icon('lock') + ' Lock this browser', false)}${changePC}
       ${s.owner ? wide('quit', icon('power') + ' Quit Athena on this PC', false) : ''}`);
     const profile = () => {
       const values = Object.fromEntries(new FormData($('#preferences')));
@@ -628,21 +631,41 @@ export function renderPanel(name, s, ui) {
         });
       });
   } else if (name === 'sync') {
-    html(`<p>Use Athena on your iPhone or Android while the PC is running. Open the private HTTPS address on your phone and add the page to your home screen.</p>
+    html(`<p>Scan the QR code in the Athena app on your phone, or use your phone’s camera to pair in a browser. Keep this PC running.</p>
       ${
         s.phoneUrl
           ? '<article>' +
             escape(s.phoneUrl) +
             '</article>' +
-            wide('pairCode', 'Create pairing code') +
-            '<div id="code" class="code"></div>'
+            wide('pairCode', 'Create pairing QR code') +
+            '<div id="pairing" hidden><img id="qr" alt="Scan to pair this phone"><div id="code" class="code"></div><p id="expires"></p></div>'
           : '<article><strong>Local access only</strong><p>Use a private HTTPS connection. If both devices already use Tailscale with HTTPS enabled, run <code>npm run phone -- enable</code> in the Athena folder and restart. See Phone sync in README.md for certificate details and manual setup.</p></article>'
       }
       <h3>Paired devices</h3>${s.phones.map((phone) => '<div class="row">' + escape(phone.name) + '<button data-revoke="' + phone.id + '">Revoke</button></div>').join('') || '<p>No devices paired.</p>'}`);
     if ($('#pairCode'))
       click('#pairCode', async () => {
-        $('#code').textContent = (await request('code')).code;
-        notify('Single use · Expires in two minutes');
+        const box = $('#pairing');
+        const result = await request('code');
+        if (!box.isConnected) return;
+        box.hidden = false;
+        $('#code').textContent = result.code;
+        $('#qr').hidden = !result.qr;
+        if (result.qr) $('#qr').src = result.qr;
+        $('#pairCode').textContent = 'Create new code';
+        const end = result.expires ?? Date.now() + 120000;
+        const tick = () => {
+          if (!box.isConnected || $('#code').textContent !== result.code) return;
+          const left = Math.ceil((end - Date.now()) / 1000);
+          if (left <= 0) {
+            box.hidden = true;
+            $('#qr').removeAttribute('src');
+            $('#code').textContent = '';
+            return;
+          }
+          $('#expires').textContent = 'Single use · ' + left + 's left · Keep this code private';
+          setTimeout(tick, 1000);
+        };
+        tick();
       });
     for (const b of target.querySelectorAll('[data-revoke]'))
       b.onclick = run(() => save('revoke', { id: b.dataset.revoke }, 'sync'));

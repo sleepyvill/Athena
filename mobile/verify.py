@@ -24,6 +24,8 @@ with ZipFile(folder/'Athena.ipa') as ipa, ZipFile(folder/'Athena.apk') as apk:
     page = ipa.read(base+'connect.html')
     assert apk.read('assets/connect.html') == page
     assert b'__ADDRESS__' in page and b'__PORTRAIT__' not in page
+    assert b'__DECODER__' not in page and b'jsQR(' in page and b'Scan QR code' in page
+    assert info['CFBundleShortVersionString'] == '1.1'
     for archive in (ipa,apk):
         path = Path(archive.filename)
         print(hashlib.sha256(path.read_bytes()).hexdigest(),path.name)

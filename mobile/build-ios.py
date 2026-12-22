@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory(dir='.local') as temp:
             'UIKit': ['_UIApplicationMain','_OBJC_METACLASS_$_UIResponder'],
             'WebKit': []
         }
-        for framework,names in [('Foundation','NSBundle NSHTTPURLResponse NSString NSUserDefaults'),
+        for framework,names in [('Foundation','NSBundle NSHTTPURLResponse NSString NSUserDefaults NSURL NSURLRequest NSObject'),
                                 ('UIKit','UIColor UIResponder UIScreen UIViewController UIWindow'),
                                 ('WebKit','WKWebView WKWebViewConfiguration')]:
             libs[framework] += ['_OBJC_CLASS_$_' + c for c in names.split()]
@@ -56,14 +56,14 @@ with tempfile.TemporaryDirectory(dir='.local') as temp:
              '-frames:v','1', app / f'Icon60@{scale}x.png'])
     info = dict(CFBundleDisplayName='Athena',CFBundleName='Athena',CFBundleExecutable='Athena',
                 CFBundleIdentifier='app.athenavoice.companion',CFBundleDevelopmentRegion='en',
-                CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='APPL', CFBundleVersion='1',
-                CFBundleShortVersionString='1.0', LSRequiresIPhoneOS=True, MinimumOSVersion='15.0',
+                CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='APPL', CFBundleVersion='2',
+                CFBundleShortVersionString='1.1', LSRequiresIPhoneOS=True, MinimumOSVersion='15.0',
                 UIDeviceFamily=[1], UIRequiredDeviceCapabilities=['arm64'], UILaunchScreen={},
                 CFBundleSupportedPlatforms=['iPhoneOS'], UIUserInterfaceStyle='Dark',
                 CFBundleIcons={'CFBundlePrimaryIcon':{'CFBundleIconFiles':['Icon60']}},
                 UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait'],
                 NSMicrophoneUsageDescription='Speak to Athena and calibrate wake listening on this phone.',
-                NSCameraUsageDescription='Share your camera with your Athena PC when you choose.',
+                NSCameraUsageDescription='Scan the pairing QR code or share your camera with your Athena PC when you choose.',
                 NSLocalNetworkUsageDescription='Connect to the private HTTPS address of your Athena PC.')
     (app/'Info.plist').write_bytes(plistlib.dumps(info))
     ipa = out / 'Athena.ipa'

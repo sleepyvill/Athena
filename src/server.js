@@ -1,6 +1,7 @@
 import http from 'node:http';
+import { gzipSync } from 'node:zlib';
 import https from 'node:https';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -62,6 +63,34 @@ function sprite() {
   );
 }
 const symbols = sprite();
+// Cache only public assets. Keep API responses, credentials and codes out of caches.
+const compressed = new Map();
+function serveAsset(req, res, file, send) {
+  const ext = extname(file);
+  const meta = statSync(file);
+  const tag = 'W/"' + meta.size + '-' + meta.mtimeMs + '"';
+  res.setHeader('ETag', tag);
+  res.setHeader(
+    'Cache-Control',
+    ['.png', '.woff2'].includes(ext) ? 'private, max-age=86400' : 'no-cache'
+  );
+  const compressible = meta.size > 1024 && ['.js', '.html', '.css', '.svg'].includes(ext);
+  if (compressible) res.setHeader('Vary', 'Accept-Encoding');
+  if (req.headers['if-none-match'] === tag) {
+    res.writeHead(304);
+    return res.end();
+  }
+  if (compressible && /(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers['accept-encoding'] || '')) {
+    let entry = compressed.get(file);
+    if (entry?.tag !== tag) {
+      entry = { tag, bytes: gzipSync(readFileSync(file), { level: 4 }) };
+      compressed.set(file, entry);
+    }
+    res.setHeader('Content-Encoding', 'gzip');
+    return send(entry.bytes, 200, types[ext]);
+  }
+  return send(readFileSync(file), 200, types[ext]);
+}
 const proof = (key, nonce) => createHmac('sha256', key).update(nonce).digest('hex');
 
 async function readBody(req, max) {
@@ -112,9 +141,7 @@ export function handler(
           return send({ proof: proof(hub.ownerKey, url.searchParams.get('nonce')) });
         }
         if (!assets.has(path)) return send({}, 404);
-        const file = assets.get(path);
-        res.setHeader('Cache-Control', 'no-cache');
-        return send(readFileSync(file), 200, types[extname(file)]);
+        return serveAsset(req, res, assets.get(path), send);
       }
       if (
         req.method !== 'POST' ||

@@ -54,6 +54,8 @@ const ui = {
 let panelController = new AbortController();
 let auth = localStorage.athenaKey || '';
 const hash = location.hash.slice(1);
+const pairingCode = location.protocol === 'https:' && /^pair=(\d{8})$/.exec(hash)?.[1];
+if (pairingCode) history.replaceState({}, '', location.pathname);
 if (/^[0-9a-f]{64}$/.test(hash)) {
   auth = hash;
   history.replaceState({}, '', location.pathname);
@@ -233,7 +235,9 @@ function connection(on) {
   $('#status').title = on ? 'Connected to your PC' : 'Start Athena on your PC';
 }
 async function refresh(force = false) {
-  const data = await request('state', { rev: force ? null : state?.rev });
+  applyState(await request('state', { rev: force ? null : state?.rev }));
+}
+function applyState(data) {
   connection(true);
   awareness.sync(data.desktopVision);
   const previous = state;
@@ -259,6 +263,7 @@ async function refresh(force = false) {
   $('#model span').textContent = state.config.model;
   if (!old || (mode === 'idle' && !ticket && old.profile.name !== state.profile.name)) greet();
   if (
+    (panel === 'sync' && old?.phones?.length !== state.phones?.length) ||
     panel === 'history' ||
     panel === 'insights' ||
     (panel === 'memory' &&
@@ -578,12 +583,48 @@ window.addEventListener('pagehide', () => {
 });
 sound();
 setMode('idle', 'Tap the mic to talk');
-refresh(true).catch((e) => {
+async function connect() {
+  if (pairingCode) {
+    // A QR scan in a browser that is already paired should not add a duplicate.
+    if (auth) {
+      try {
+        await refresh(true);
+        return;
+      } catch (error) {
+        if (panel !== 'pair') throw error;
+      }
+    }
+    try {
+      const label = /Android/i.test(navigator.userAgent)
+        ? 'Android'
+        : /iPhone|iPad/i.test(navigator.userAgent)
+          ? 'iPhone'
+          : 'Phone';
+      const paired = await request('pair', { code: pairingCode, label });
+      auth = paired.key;
+      localStorage.athenaKey = auth;
+      if (paired.state) {
+        applyState(paired.state);
+        if (panel === 'pair') close();
+        return;
+      }
+    } catch (error) {
+      open('pair');
+      notify(error.message);
+      return;
+    }
+  }
+  await refresh(true);
+  if (panel === 'pair' && state) close();
+}
+connect().catch((e) => {
   if (!panel) {
     connection(false);
     notify(e.message);
   }
 });
-setInterval(() => {
+function resumeConnection() {
   if (!panel || state) refresh().catch(() => connection(false));
-}, 5500);
+}
+window.addEventListener('online', resumeConnection);
+setInterval(resumeConnection, 5500);

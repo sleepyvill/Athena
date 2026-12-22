@@ -76,15 +76,16 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     );
     pairing = null;
     const key = token();
+    const id = randomUUID();
     db.phones.push({
-      id: randomUUID(),
+      id,
       hash: hash(key),
       name: String(label || 'Phone')
         .trim()
         .slice(0, 40)
     });
     save();
-    return { key };
+    return { key, state: state(id) };
   }
   function visibleDevices(id) {
     return db.devices.filter((d) => id === 'owner' || d.shared);
@@ -379,7 +380,12 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
         expires: Date.now() + 120000,
         attempts: 5
       };
-      return { code: pairing.code };
+      const current = pairing;
+      const { default: QRCode } = await import('qrcode');
+      const link = new URL('/', phoneUrl);
+      link.hash = 'pair=' + current.code;
+      const qr = await QRCode.toDataURL(link.href, { errorCorrectionLevel: 'M', scale: 8, margin: 4 });
+      return { code: current.code, qr, expires: current.expires };
     }
     if (op === 'revoke') db.phones = db.phones.filter((p) => p.id !== body.id);
     else if (op === 'clear') {

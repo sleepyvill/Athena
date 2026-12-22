@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Athena</title>
 <style>
 *{box-sizing:border-box}
@@ -23,37 +23,118 @@ input:focus{outline:2px solid #bfabff}
 button{background:#cebcff;color:#1b103a;font-weight:650;border:0;margin-bottom:17px}
 button:disabled{opacity:.7}
 #warning{margin:12px 0;color:#ffcdb6;font-size:14px}
+[hidden]{display:none!important}
+#preview{width:100%;aspect-ratio:1;object-fit:cover;border:1px solid #ceb3ff;border-radius:24px;background:#050512}
+#scan{display:flex;align-items:center;justify-content:center;gap:10px}
+#scan svg{width:22px;height:22px;fill:currentColor}
+.secondary{background:#211a39;color:#e5dbff;border:1px solid #4c4066}
+#photolabel{display:block;text-align:center;text-decoration:underline;cursor:pointer;margin-bottom:12px}
+#photolabel[hidden]{display:none}
+#host{font-size:15px}
+figure{width:min(50vw,22vh,210px);margin:12px auto 0}
+h1{font-size:clamp(26px,7.8vw,33px)}
 </style>
 <main>
 <header>__MARK__ Athena</header>
 <figure><img alt="" src="data:image/png;base64,__PORTRAIT__"></figure>
 <h1>Connect to your PC</h1>
-<p>On your computer, open Athena and go to <strong>Devices → Phone sync</strong>. Enter the private HTTPS address shown there.</p>
+<p>On your PC, open <strong>Devices → Phone sync</strong> and create a pairing QR code.</p>
+<video id="preview" muted playsinline hidden></video>
+<button id="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 2h9v9H2zM4 4v5h5V4zM6 6h1v1H6zM13 2h9v9h-9zM15 4v5h5V4zM17 6h1v1h-1zM2 13h9v9H2zM4 15v5h5v-5zM6 17h1v1H6zM13 13h4v4h-4zM19 13h3v3h-3zM19 18h3v4h-5v-2h2zM13 19h2v3h-2z"/></svg>Scan QR code</button>
+<button id="stop" class="secondary" hidden>Cancel scan</button>
+<label id="photolabel" hidden>Take a photo of the QR code<input id="photo" hidden type="file" accept="image/*" capture="environment"></label>
+<div id="warning" role="alert" hidden></div>
 <form>
 <label for="host">PC address</label>
 <input id="host" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" required placeholder="https://your-pc.example:47832">
-<div id="warning" role="alert" hidden></div>
-<button>Connect to Athena</button>
+<button id="connect" class="secondary">Connect to Athena</button>
 </form>
-<footer>Only connect to a PC you trust. Keep Athena running on it. You’ll enter the pairing code on the next screen.</footer>
+<footer>Check the address before connecting. Scan only a code from your own computer.</footer>
 </main>
+<script>__DECODER__</script>
 <script>
-const host=document.querySelector('#host'),warning=document.querySelector('#warning'),button=document.querySelector('button');
+const get=id=>document.getElementById(id);
+const host=get('host'),warning=get('warning'),button=get('connect'),video=get('preview');
+const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+const apple=/iPhone|iPad|iPod/.test(navigator.userAgent);
+get('photolabel').hidden=!apple;
 host.value='__ADDRESS__';
+let stream,timer,generation=0,scanned=null;
 function warn(text){warning.textContent=text;warning.hidden=false}
-if('__FAILED__'==='yes')warn('Couldn’t connect. Check the address, private network and HTTPS certificate, then try again.');
+if('__FAILED__'==='yes')warn('Couldn’t connect. Check your PC, network and HTTPS address, then retry.');
+function parse(value){
+  if(!/^https:\/\/[a-z0-9.\-]+(:\d{1,5})?\/?(#pair=\d{8})?$/i.test(value))throw Error();
+  const url=new URL(value);
+  if(!url.hostname||url.hostname==='setup.athena.invalid'||url.port==='0'||url.port==='47831')throw Error();
+  if(url.hash&&!/^#pair=\d{8}$/.test(url.hash))throw Error();
+  return url;
+}
+function stop(){
+  generation++;
+  clearTimeout(timer);
+  stream?.getTracks().forEach(track=>track.stop());
+  stream=null;video.srcObject=null;
+  video.hidden=get('stop').hidden=true;
+  get('scan').hidden=document.querySelector('figure').hidden=false;
+}
+function decode(source,w,h){
+  if(!w||!h)return false;
+  const scale=Math.min(1,960/Math.max(w,h));
+  canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+  ctx.drawImage(source,0,0,canvas.width,canvas.height);
+  const code=jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{inversionAttempts:'dontInvert'});
+  if(!code)return false;
+  const url=parse(code.data);
+  if(!url.hash)throw Error();
+  stop();
+  scanned=url;host.value=url.origin;
+  button.textContent='Pair with this PC';
+  button.classList.remove('secondary');
+  warning.hidden=true;
+  button.scrollIntoView({block:'nearest'});
+  return true;
+}
+function frame(){
+  if(!stream)return;
+  try{if(decode(video,video.videoWidth,video.videoHeight))return}
+  catch{stop();warn('Use the pairing QR code from Athena on your PC.');return}
+  timer=setTimeout(frame,170);
+}
+get('scan').onclick=async()=>{
+  stop();warning.hidden=true;
+  if(!navigator.mediaDevices?.getUserMedia&&apple)return get('photo').click();
+  const current=generation;
+  try{
+    const next=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+    // The OS permission sheet can briefly hide the page before delivering the stream.
+    if (document.hidden) await new Promise(resolve => setTimeout(resolve, 350));
+    if(current!==generation || document.hidden){next.getTracks().forEach(t=>t.stop());return}
+    stream=next;video.srcObject=next;
+    get('scan').hidden=document.querySelector('figure').hidden=true;
+    video.hidden=get('stop').hidden=false;
+    await video.play();frame();
+  }catch{stop();warn('Camera unavailable. Use the phone camera app to open the QR link, or enter the address below.')}
+};
+get('photo').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  stop();const image=new Image();image.src=URL.createObjectURL(file);
+  try{await image.decode();if(!decode(image,image.naturalWidth,image.naturalHeight))throw Error()}
+  catch{warn('Couldn’t read the code. Try a closer photo.')}
+  finally{URL.revokeObjectURL(image.src);e.target.value=''}
+};
+get('stop').onclick=stop;
+host.oninput=()=>{scanned=null;button.textContent='Connect to Athena';button.classList.add('secondary')};
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();
- const value=host.value.trim();
  try{
-  if(!/^https:\/\/[a-z0-9.\-]+(:\d{1,5})?\/?$/i.test(value))throw Error();
-  const url=new URL(value);
-  if(!url.hostname||url.port==='0'||url.port==='47831')throw Error();
-  warning.hidden=true;
-  button.disabled=true;button.textContent='Connecting…';
-  location.assign(url.origin+'/');
- }catch{warn('Use the HTTPS phone address only, without a code, path or desktop key.');}
+  const url=scanned||parse(host.value.trim());
+  stop();warning.hidden=true;button.disabled=true;button.textContent='Connecting…';
+  host.value=url.origin;
+  location.assign(url.href);
+ }catch{warn('Use the HTTPS phone address or the pairing link, without a desktop key.')}
 };
-addEventListener('pageshow',()=>{button.disabled=false;button.textContent='Connect to Athena'});
+addEventListener('pagehide',stop);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)stop()});
+addEventListener('pageshow',()=>{button.disabled=false;button.textContent=scanned?'Pair with this PC':'Connect to Athena'});
 </script>
 </html>

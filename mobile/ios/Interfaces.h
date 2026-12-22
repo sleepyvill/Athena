@@ -23,12 +23,15 @@ __attribute__((objc_root_class))
 + (instancetype)new;
 + (instancetype)alloc;
 + (Class)class;
+- (void)performSelector:(SEL)sel withObject:(id)obj afterDelay:(double)delay;
++ (void)cancelPreviousPerformRequestsWithTarget:(id)target;
 - (BOOL)isKindOfClass:(Class)c;
 @end
 @interface NSString : NSObject
 @property(readonly) NSUInteger length;
 + (instancetype)stringWithContentsOfFile:(NSString*)file encoding:(NSUInteger)encoding error:(id *)error;
 - (NSString*)stringByReplacingOccurrencesOfString:(NSString*)what withString:(NSString*)with;
+- (NSString*)substringToIndex:(NSUInteger)end;
 - (BOOL)isEqualToString:(NSString*)other;
 - (NSRange)rangeOfString:(NSString*)text options:(NSUInteger)flags;
 @end
@@ -39,16 +42,19 @@ __attribute__((objc_root_class))
 @interface NSUserDefaults : NSObject
 + (instancetype)standardUserDefaults;
 - (NSString*)stringForKey:(NSString*)key;
+- (void)removeObjectForKey:(NSString*)key;
 - (void)setObject:(id)obj forKey:(NSString*)key;
 @end
 @interface NSNumber : NSObject
 @property(readonly) NSInteger integerValue;
 @end
 @interface NSURL : NSObject
++ (instancetype)URLWithString:(NSString*)s;
 @property(readonly) NSString *absoluteString, *host;
 @property(readonly) NSNumber *port;
 @end
 @interface NSURLRequest : NSObject
++ (instancetype)requestWithURL:(NSURL*)url;
 @property(readonly) NSURL *URL;
 @end
 @interface NSError : NSObject
@@ -83,6 +89,7 @@ __attribute__((objc_root_class))
 @property(readonly) CGRect bounds;
 @end
 @interface WKWebViewConfiguration : NSObject
+@property(copy) NSString *applicationNameForUserAgent;
 @property BOOL allowsInlineMediaPlayback;
 @property NSUInteger mediaTypesRequiringUserActionForPlayback;
 @end
@@ -91,6 +98,8 @@ __attribute__((objc_root_class))
 @property(weak) id<WKNavigationDelegate> navigationDelegate;
 @property BOOL allowsBackForwardNavigationGestures;
 @property(readonly) UIScrollView *scrollView;
+- (WKNavigation*)loadRequest:(NSURLRequest*)request;
+- (void)stopLoading;
 - (WKNavigation*)loadHTMLString:(NSString*)html baseURL:(NSURL*)base;
 @end
 @interface WKFrameInfo : NSObject

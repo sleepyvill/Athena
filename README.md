@@ -141,8 +141,8 @@ ATHENA_BIND=192.0.2.42
 
 ### Pair and revoke
 
-1. On the PC, open **Devices → Phone sync**. Open the displayed private HTTPS address on the phone. Add the page to the home screen using Safari's Share menu on iPhone or the browser installation menu on Android. Open the installed app before pairing if it has separate storage.
-2. On the PC, choose **Create pairing code**. Enter the code on the phone within two minutes. It allows five guesses and works once.
+1. Open **Devices → Phone sync → Create pairing QR code** on the PC. In the Android or iPhone companion, tap **Scan QR code**, point at the PC, check the address and tap **Pair with this PC**. Each code expires in two minutes, allows five attempts and works once. The QR is generated locally. Keep it private.
+2. For a browser instead, scan with the phone’s camera app. Pairings are separate per browser or app. To pair manually, use the displayed HTTPS address and enter the eight digits shown beneath the QR. The companion reconnects to the saved address when launched. Select **Change PC** on the pairing page or in Settings to choose another host.
 3. Conversation, notes and profile changes sync while connected. A paired phone can use the selected chat provider, including paid calls. It can only operate devices explicitly marked **Share with phones**. Desktop controls, credentials, model selection and permission changes stay on the host.
 4. Select **Revoke** beside a phone to block further requests. If the private interface or certificate is unavailable the host continues in desktop-only mode.
 
@@ -180,6 +180,7 @@ npm test
 npm run test:voice
 npx playwright install chromium --only-shell
 npm run test:browser
+npm run test:mobile
 npm run test:wake
 npm run test:wake -- --calibration
 npm run test:wake -- --calibration --noise
@@ -187,6 +188,8 @@ npm run test:wake -- --questions --noise
 npm run test:wake -- --conversation
 npm run test:wake -- --timeout
 ```
+
+The mobile test uses OpenSSL, FFmpeg and Python 3. It decodes a generated QR, tests one-time pairing and reconnects over a temporary HTTPS connection. Use `TEST_BROWSER=webkit npm run test:mobile` with Playwright WebKit for an additional check.
 
 The wake test uses a synthetic microphone, local keyword recognition and local speech models. It checks both wake styles, a delayed voice response and microphone release. For Firefox coverage, run `npx playwright install firefox` and `TEST_BROWSER=firefox npm run test:browser`. Use the same environment variable for the wake test. The Linux desktop test `python3 test/desktop_fixture.py` uses GTK Broadway, a private D-Bus session, simulated permission responses and GStreamer test video. It requires `broadwayd`, `dbus-run-session` and `videotestsrc`.
 

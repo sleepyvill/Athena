@@ -1266,3 +1266,23 @@ dialog #notice {
 #calCount {
   margin-bottom: 0;
 }
+
+#pairing {
+  text-align: center;
+}
+#qr {
+  display: block;
+  margin: 18px auto 0;
+  width: min(260px, 100%);
+  border-radius: 14px;
+}
+#pairing .code {
+  padding: 10px 0 0;
+}
+.changePC {
+  color: #d7c6ff;
+  text-decoration: none;
+  display: block;
+  margin: 14px auto;
+  text-align: center;
+}

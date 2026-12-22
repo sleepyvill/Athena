@@ -14,11 +14,26 @@
 
 @implementation Companion
 - (void)showSetup:(BOOL)failed {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
     self.server = nil;
+    [self.web stopLoading];
     NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:@"phoneAddress"];
+    if(!self.page) {
+        NSString *path = [[NSBundle mainBundle] pathForResource:@"connect" ofType:@"html"];
+        self.page = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL];
+    }
     NSString *html = [self.page stringByReplacingOccurrencesOfString:@"__ADDRESS__" withString:saved ?: @""];
     html = [html stringByReplacingOccurrencesOfString:@"__FAILED__" withString:failed ? @"yes" : @"no"];
-    [self.web loadHTMLString:html baseURL:nil];
+    [self.web loadHTMLString:html baseURL:[NSURL URLWithString:@"https://setup.athena.invalid/"]];
+}
+
+- (void)connectionTimeout {
+    if (self.server) [self showSetup:YES];
+}
+
+- (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)nav {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
+    if (self.server) [[NSUserDefaults standardUserDefaults] setObject:self.server forKey:@"phoneAddress"];
 }
 
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
@@ -26,6 +41,7 @@
     self.window = [[UIWindow alloc] initWithFrame:bounds];
     UIViewController *root = [UIViewController new];
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    config.applicationNameForUserAgent = @"Mobile AthenaCompanion/1.1";
     config.allowsInlineMediaPlayback = YES;
     config.mediaTypesRequiringUserActionForPlayback = 0;
     self.web = [[WKWebView alloc] initWithFrame:bounds configuration:config];
@@ -37,10 +53,10 @@
     root.view = self.web;
     root.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.window.rootViewController = root;
-    NSString *path = [[NSBundle mainBundle] pathForResource:@"connect" ofType:@"html"];
-    self.page = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL];
     [self.window makeKeyAndVisible];
-    [self showSetup:NO];
+    NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:@"phoneAddress"];
+    if (saved.length) [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:saved]]];
+    else [self showSetup:NO];
     return YES;
 }
 
@@ -49,23 +65,35 @@
     NSURL *url = action.request.URL;
     NSString *address = url.absoluteString;
     if (!action.targetFrame.isMainFrame) { decide(WKNavigationActionPolicyCancel); return; }
-    if ([address isEqualToString:@"about:blank"]) {
-        self.server = nil;
+    if ([address isEqualToString:@"athena-setup://change"]) {
+        decide(WKNavigationActionPolicyCancel);
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"phoneAddress"];
+        [self showSetup:NO];
+        return;
+    }
+    if (!self.server && ([address isEqualToString:@"about:blank"] ||
+                         [address isEqualToString:@"https://setup.athena.invalid/"])) {
         decide(WKNavigationActionPolicyAllow);
         return;
     }
-    // Only accept an HTTPS origin with no path, credentials, query or desktop key.
-    NSRange match = [address rangeOfString:@"^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/$"
+    // The one-time pairing fragment must never be saved as the reconnect address.
+    NSRange match = [address rangeOfString:@"^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/(#pair=[0-9]{8})?$"
                                    options:NSRegularExpressionSearch];
     if (!match.length || match.length != address.length || !url.host.length ||
         (url.port && (url.port.integerValue < 1 || url.port.integerValue > 65535 ||
-                      url.port.integerValue == 47831)) ||
-        (self.server && ![self.server isEqualToString:address])) {
+                      url.port.integerValue == 47831))) {
         decide(WKNavigationActionPolicyCancel);
         return;
     }
-    self.server = address;
-    [[NSUserDefaults standardUserDefaults] setObject:address forKey:@"phoneAddress"];
+    NSRange fragment = [address rangeOfString:@"#pair=" options:0];
+    NSString *root = fragment.length ? [address substringToIndex:fragment.location] : address;
+    if (self.server && ![self.server isEqualToString:root]) {
+        decide(WKNavigationActionPolicyCancel);
+        return;
+    }
+    self.server = root;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
+    [self performSelector:@selector(connectionTimeout) withObject:nil afterDelay:12];
     decide(WKNavigationActionPolicyAllow);
 }
 

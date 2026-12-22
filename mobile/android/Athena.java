@@ -12,7 +12,15 @@ import java.io.*;
 import java.util.ArrayList;
 
 public final class Athena extends Activity {
+    private static final String SETUP = "https://setup.athena.invalid";
     private WebView web;
+    private final Runnable timeout = () -> setup(true);
+    private void startConnection(String next) {
+        server = next;
+        approved.clear();
+        web.removeCallbacks(timeout);
+        web.postDelayed(timeout, 12000);
+    }
     private String landing, server;
     private PermissionRequest pending;
     private final java.util.Set<String> approved = new java.util.HashSet<>();
@@ -28,25 +36,28 @@ public final class Athena extends Activity {
         pending = null;
     }
     private void setup(boolean failed) {
+        web.removeCallbacks(timeout);
         cancelPermission();
         approved.clear();
         server = null;
         web.stopLoading();
+        if (landing == null) {
+            try (InputStream in = getAssets().open("connect.html");
+                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[16384];
+                int n;
+                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                landing = out.toString("UTF-8");
+            } catch (IOException e) { throw new IllegalStateException(e); }
+        }
         String saved = getPreferences(0).getString("server", "");
         String safe = origin(Uri.parse(saved));
         String html = landing.replace("__ADDRESS__", safe == null ? "" : safe)
                              .replace("__FAILED__", failed ? "yes" : "no");
-        web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+        web.loadDataWithBaseURL(SETUP + "/", html, "text/html", "UTF-8", null);
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        try (InputStream in = getAssets().open("connect.html");
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[16384];
-            int n;
-            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-            landing = out.toString("UTF-8");
-        } catch (IOException e) { throw new IllegalStateException(e); }
         web = new WebView(this);
         web.setBackgroundColor(0xff0a0919);
         setContentView(web);
@@ -57,6 +68,7 @@ public final class Athena extends Activity {
             return insets;
         });
         WebSettings s = web.getSettings();
+        s.setUserAgentString(s.getUserAgentString() + " AthenaCompanion/1.1");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
@@ -66,13 +78,25 @@ public final class Athena extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 Uri url = req.getUrl();
+                if (!req.isForMainFrame()) return true;
+                if ("athena-setup://change".equals(url.toString())) {
+                    getPreferences(0).edit().remove("server").apply();
+                    web.post(() -> setup(false));
+                    return true;
+                }
                 String next = origin(url);
-                if (!req.isForMainFrame() || next == null) return true;
-                if (server == null && (next + "/").equals(url.toString())) {
-                    server = next;
+                if (next == null || SETUP.equals(next)) return true;
+                String part = url.getEncodedFragment();
+                if (part != null && !part.matches("pair=[0-9]{8}")) return true;
+                if (!(next + "/" + (part == null ? "" : "#" + part)).equals(url.toString())) return true;
+                if (server == null) startConnection(next);
+                return !next.equals(server);
+            }
+            @Override public void onPageFinished(WebView v, String url) {
+                if (server != null && server.equals(origin(Uri.parse(url)))) {
+                    web.removeCallbacks(timeout);
                     getPreferences(0).edit().putString("server", server).apply();
                 }
-                return !next.equals(server);
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame() && server != null) setup(true);
@@ -87,16 +111,21 @@ public final class Athena extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest r) {
-                if (pending != null || server == null || !server.equals(origin(r.getOrigin()))) {
+                String active = server == null ? SETUP : server;
+                if (pending != null || !active.equals(origin(r.getOrigin()))) {
                     r.deny(); return;
                 }
                 ArrayList<String> needed = new ArrayList<>();
                 for (String resource : r.getResources()) {
-                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) needed.add(Manifest.permission.RECORD_AUDIO);
+                    if (server != null && PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) needed.add(Manifest.permission.RECORD_AUDIO);
                     else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) needed.add(Manifest.permission.CAMERA);
                     else { r.deny(); return; }
                 }
                 if (needed.isEmpty()) { r.deny(); return; }
+                if (server == null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    r.grant(r.getResources());
+                    return;
+                }
                 if (approved.containsAll(java.util.Arrays.asList(r.getResources()))) {
                     for (String permission : needed) {
                         if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
@@ -108,6 +137,10 @@ public final class Athena extends Activity {
                 pending = r;
                 String what = needed.size() == 2 ? "camera and microphone" :
                     needed.contains(Manifest.permission.CAMERA) ? "camera" : "microphone";
+                if (server == null) {
+                    requestPermissions(needed.toArray(new String[0]), 5);
+                    return;
+                }
                 new AlertDialog.Builder(Athena.this).setTitle("Allow " + what + "?")
                     .setMessage(server + " wants to use your " + what + ".")
                     .setNegativeButton("Deny", (d,i) -> { if (pending == r) cancelPermission(); })
@@ -120,14 +153,19 @@ public final class Athena extends Activity {
                 if (pending == r) pending = null;
             }
         });
-        setup(false);
+        String saved = origin(Uri.parse(getPreferences(0).getString("server", "")));
+        if (saved == null || SETUP.equals(saved)) setup(false);
+        else {
+            startConnection(saved);
+            web.loadUrl(saved + "/");
+        }
     }
     @Override public void onRequestPermissionsResult(int id, String[] perms, int[] results) {
         super.onRequestPermissionsResult(id,perms,results);
         if (id != 5 || pending == null) return;
         PermissionRequest r = pending;
         pending = null;
-        boolean allow = server != null && server.equals(origin(r.getOrigin())) &&
+        boolean allow = (server == null ? SETUP : server).equals(origin(r.getOrigin())) &&
             results.length == r.getResources().length;
         for (int result : results) allow &= result == PackageManager.PERMISSION_GRANTED;
         if (allow) {
@@ -142,6 +180,7 @@ public final class Athena extends Activity {
     @Override protected void onResume() { super.onResume(); web.onResume(); }
     @Override protected void onDestroy() {
         cancelPermission();
+        web.removeCallbacks(timeout);
         web.destroy();
         super.onDestroy();
     }
