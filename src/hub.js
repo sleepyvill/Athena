@@ -47,6 +47,7 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     }
   });
   let rev = randomUUID(),
+    phonePin,
     pairing,
     epoch = 0;
   const pending = new Map();
@@ -115,6 +116,7 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
             permissions: db.permissions,
             scopes,
             phoneUrl,
+            lanActive: !!phonePin,
             phones: db.phones.map(({ id, name }) => ({ id, name })),
             providers,
             url,
@@ -383,7 +385,7 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       const current = pairing;
       const { default: QRCode } = await import('qrcode');
       const link = new URL('/', phoneUrl);
-      link.hash = 'pair=' + current.code;
+      link.hash = 'pair=' + current.code + (phonePin ? '&pin=' + phonePin : '');
       const qr = await QRCode.toDataURL(link.href, { errorCorrectionLevel: 'M', scale: 8, margin: 4 });
       return { code: current.code, qr, expires: current.expires };
     }
@@ -471,7 +473,14 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     pair,
     authenticate,
     ownerKey,
+    enableLan(origin, pin) {
+      phoneUrl = origin;
+      phonePin = pin;
+      rev = randomUUID();
+    },
     disablePhone() {
+      phonePin = undefined;
+      rev = randomUUID();
       phoneUrl = '';
       pairing = null;
     }

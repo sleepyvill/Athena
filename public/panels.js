@@ -631,17 +631,34 @@ export function renderPanel(name, s, ui) {
         });
       });
   } else if (name === 'sync') {
-    html(`<p>Scan the QR code in the Athena app on your phone, or use your phone’s camera to pair in a browser. Keep this PC running.</p>
-      ${
-        s.phoneUrl
-          ? '<article>' +
-            escape(s.phoneUrl) +
-            '</article>' +
-            wide('pairCode', 'Create pairing QR code') +
-            '<div id="pairing" hidden><img id="qr" alt="Scan to pair this phone"><div id="code" class="code"></div><p id="expires"></p></div>'
-          : '<article><strong>Local access only</strong><p>Use a private HTTPS connection. If both devices already use Tailscale with HTTPS enabled, run <code>npm run phone -- enable</code> in the Athena folder and restart. See Phone sync in README.md for certificate details and manual setup.</p></article>'
-      }
+    const networks = s.networks || [];
+    const lanSetup = networks.length
+      ? `<article><strong>Pair over home Wi-Fi</strong>
+      <p>Connect your phone to the same home network as this PC. Ethernet works too. Use Athena 1.2 or newer on your phone.</p>
+      <label for="network">PC network</label><select id="network">${networks.map((n) => option(n.ip, n.name + ' · ' + n.ip, networks[0].ip)).join('')}</select>
+      <p>Use a trusted network. This enables encrypted phone access on this subnet until you turn it off. Paired phones can read shared memories and chat history.</p>
+      ${wide('enableLan', 'Enable phone sync & show QR')}</article>`
+      : '<article><strong>Phone sync unavailable</strong><p>Connect the PC to a private network and restart Athena, or configure private HTTPS as described in README.md.</p></article>';
+    html(`${
+      s.phoneUrl
+        ? `<p>${s.lanActive ? 'On the same network, open Athena 1.2 or newer on your phone and tap Scan QR code. Use the app’s scanner, not the system camera.' : 'Scan in Athena or use your phone’s camera to pair in a browser.'} Keep this PC running.</p>
+        <article>${escape(s.phoneUrl)}</article>
+        ${wide('pairCode', 'Create pairing QR code')}
+        <div id="pairing" hidden><img id="qr" alt="Scan to pair this phone"><div id="code" class="code"></div><p id="expires"></p></div>
+        ${s.lanActive ? wide('disableLan', 'Turn off network access', false) : ''}`
+        : lanSetup
+    }
       <h3>Paired devices</h3>${s.phones.map((phone) => '<div class="row">' + escape(phone.name) + '<button data-revoke="' + phone.id + '">Revoke</button></div>').join('') || '<p>No devices paired.</p>'}`);
+    if ($('#enableLan'))
+      click('#enableLan', async (event) => {
+        const button = event.currentTarget;
+        await request('lan', { enabled: true, ip: $('#network').value });
+        await refresh(true);
+        if (!button.isConnected || !button.closest('dialog[open]')) return;
+        open('sync');
+        $('#pairCode')?.click();
+      });
+    if ($('#disableLan')) click('#disableLan', () => save('lan', { enabled: false }, 'sync'));
     if ($('#pairCode'))
       click('#pairCode', async () => {
         const box = $('#pairing');

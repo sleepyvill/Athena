@@ -1,5 +1,7 @@
 #if __has_include(<UIKit/UIKit.h>)
 #import <UIKit/UIKit.h>
+#import <Security/Security.h>
+#import <CommonCrypto/CommonDigest.h>
 #import <WebKit/WebKit.h>
 #else
 #import "Interfaces.h"
@@ -10,12 +12,14 @@
 @property(nonatomic,strong) WKWebView *web;
 @property(nonatomic,copy) NSString *page;
 @property(nonatomic,copy) NSString *server;
+@property(nonatomic,copy) NSString *pin;
 @end
 
 @implementation Companion
 - (void)showSetup:(BOOL)failed {
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
     self.server = nil;
+    self.pin = nil;
     [self.web stopLoading];
     NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:@"phoneAddress"];
     if(!self.page) {
@@ -27,13 +31,44 @@
     [self.web loadHTMLString:html baseURL:[NSURL URLWithString:@"https://setup.athena.invalid/"]];
 }
 
+- (void)webView:(WKWebView *)web didReceiveAuthenticationChallenge:(NSURLAuthenticationChallenge *)challenge
+ completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))finish {
+    if (!self.pin.length) { finish(NSURLSessionAuthChallengePerformDefaultHandling,nil); return; }
+    NSURLProtectionSpace *space = challenge.protectionSpace;
+    SecTrustRef trust = space.serverTrust;
+    if (trust && self.server && space.port == 47832 &&
+        [space.host isEqualToString:[NSURL URLWithString:self.server].host]) {
+        SecCertificateRef leaf = SecTrustGetCertificateAtIndex(trust,0);
+        CFDataRef der = leaf ? SecCertificateCopyData(leaf) : NULL;
+        if (der) {
+            unsigned char hash[32];
+            CC_SHA256(CFDataGetBytePtr(der),(unsigned int)CFDataGetLength(der),hash);
+            CFRelease(der);
+            char out[65]={0};
+            const char *digits="0123456789abcdef";
+            for(int i=0;i<32;i++) {
+                out[2*i]=digits[hash[i]>>4];
+                out[2*i+1]=digits[hash[i]&15];
+            }
+            if ([self.pin isEqualToString:[NSString stringWithUTF8String:out]]) {
+                finish(NSURLSessionAuthChallengeUseCredential,[NSURLCredential credentialForTrust:trust]);
+                return;
+            }
+        }
+    }
+    finish(NSURLSessionAuthChallengeCancelAuthenticationChallenge,nil);
+}
+
 - (void)connectionTimeout {
     if (self.server) [self showSetup:YES];
 }
 
 - (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)nav {
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
-    if (self.server) [[NSUserDefaults standardUserDefaults] setObject:self.server forKey:@"phoneAddress"];
+    if (self.server) {
+        [[NSUserDefaults standardUserDefaults] setObject:self.pin forKey:@"phonePin"];
+        [[NSUserDefaults standardUserDefaults] setObject:self.server forKey:@"phoneAddress"];
+    }
 }
 
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
@@ -41,7 +76,7 @@
     self.window = [[UIWindow alloc] initWithFrame:bounds];
     UIViewController *root = [UIViewController new];
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
-    config.applicationNameForUserAgent = @"Mobile AthenaCompanion/1.1";
+    config.applicationNameForUserAgent = @"Mobile AthenaCompanion/1.2";
     config.allowsInlineMediaPlayback = YES;
     config.mediaTypesRequiringUserActionForPlayback = 0;
     self.web = [[WKWebView alloc] initWithFrame:bounds configuration:config];
@@ -55,6 +90,7 @@
     self.window.rootViewController = root;
     [self.window makeKeyAndVisible];
     NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:@"phoneAddress"];
+    self.pin = [[NSUserDefaults standardUserDefaults] stringForKey:@"phonePin"];
     if (saved.length) [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:saved]]];
     else [self showSetup:NO];
     return YES;
@@ -77,7 +113,7 @@
         return;
     }
     // The one-time pairing fragment must never be saved as the reconnect address.
-    NSRange match = [address rangeOfString:@"^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/(#pair=[0-9]{8})?$"
+    NSRange match = [address rangeOfString:@"^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/(#pair=[0-9]{8}(&pin=[a-f0-9]{64})?)?$"
                                    options:NSRegularExpressionSearch];
     if (!match.length || match.length != address.length || !url.host.length ||
         (url.port && (url.port.integerValue < 1 || url.port.integerValue > 65535 ||
@@ -91,6 +127,8 @@
         decide(WKNavigationActionPolicyCancel);
         return;
     }
+    NSRange marker = [address rangeOfString:@"&pin=" options:0];
+    if (!self.server && marker.length) self.pin = [address substringFromIndex:marker.location+marker.length];
     self.server = root;
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
     [self performSelector:@selector(connectionTimeout) withObject:nil afterDelay:12];

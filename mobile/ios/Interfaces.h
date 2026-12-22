@@ -115,3 +115,29 @@ __attribute__((objc_root_class))
 @end
 extern NSString *NSStringFromClass(Class c);
 extern int UIApplicationMain(int argc, char **argv, NSString *principal, NSString *delegate);
+
+typedef const void *SecTrustRef, *SecCertificateRef, *CFDataRef;
+typedef NSInteger NSURLSessionAuthChallengeDisposition;
+enum { NSURLSessionAuthChallengeUseCredential=0, NSURLSessionAuthChallengePerformDefaultHandling=1,
+       NSURLSessionAuthChallengeCancelAuthenticationChallenge=2 };
+extern SecCertificateRef SecTrustGetCertificateAtIndex(SecTrustRef,long);
+extern CFDataRef SecCertificateCopyData(SecCertificateRef);
+extern const unsigned char *CFDataGetBytePtr(CFDataRef);
+extern long CFDataGetLength(CFDataRef);
+extern void CFRelease(const void *);
+extern unsigned char *CC_SHA256(const void *,unsigned int,unsigned char *);
+@interface NSString (Pin)
++ (instancetype)stringWithUTF8String:(const char *)bytes;
+- (NSString*)substringFromIndex:(NSUInteger)offset;
+@end
+@interface NSURLProtectionSpace : NSObject
+@property(readonly) SecTrustRef serverTrust;
+@property(readonly) NSString *host;
+@property(readonly) NSInteger port;
+@end
+@interface NSURLAuthenticationChallenge : NSObject
+@property(readonly) NSURLProtectionSpace *protectionSpace;
+@end
+@interface NSURLCredential : NSObject
++ (instancetype)credentialForTrust:(SecTrustRef)trust;
+@end

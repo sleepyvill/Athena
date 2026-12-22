@@ -1,3 +1,4 @@
+import { localPhone } from './lan.js';
 import http from 'node:http';
 import { gzipSync } from 'node:zlib';
 import https from 'node:https';
@@ -106,7 +107,7 @@ async function readBody(req, max) {
 
 export function handler(
   hub,
-  { remote = false, origin, onQuit, desktopCapture, analyze = describe } = {}
+  { remote = false, origin, onQuit, lan, desktopCapture, analyze = describe } = {}
 ) {
   const scenes = createScenes(analyze);
   if (!remote)
@@ -160,6 +161,15 @@ export function handler(
       const raw = await readBody(req, limit);
       const body = ['listen', 'vision', 'wake'].includes(op) ? {} : JSON.parse(raw);
       check(body && typeof body === 'object' && !Array.isArray(body));
+      if (!remote && id === 'owner' && lan && op === 'lan') {
+        if (body.enabled === false) {
+          lan.stop();
+          return send({});
+        }
+        check(body.enabled === true);
+        await lan.enable(body.ip);
+        return send({});
+      }
       if (remote && op === 'pair') return send(hub.pair(body.code, body.label));
       if (!remote && op === 'quit' && id === 'owner' && onQuit) {
         res.once('finish', onQuit);
@@ -228,6 +238,8 @@ export function handler(
           body.observations = local?.status().running ? local.current() : scenes.latest(id);
         const result = await hub.handle(id, op, body);
         if (op === 'state' && !remote && id === 'owner') result.focus = hub.breaks.status();
+        if (op === 'state' && !remote && id === 'owner' && lan && !result.same)
+          result.networks = lan.networks();
         if (op === 'state' && local) result.desktopVision = local.status();
         return send(result);
       } finally {
@@ -274,7 +286,10 @@ async function main() {
     stopVision();
     process.exit(0);
   };
-  const desktop = http.createServer(handler(hub, { onQuit: quit, desktopCapture }));
+  const lan = phone
+    ? undefined
+    : localPhone(data, hub, (origin) => handler(hub, { remote: true, origin }));
+  const desktop = http.createServer(handler(hub, { onQuit: quit, desktopCapture, lan }));
   const launch = process.argv.includes('--open');
   try {
     await listen(desktop, port, '127.0.0.1');
@@ -288,6 +303,7 @@ async function main() {
     check((await r.json()).proof === proof(hub.ownerKey, nonce), 'Another app is using the port.');
   }
   if (desktop.listening) {
+    await lan?.restore().catch(() => console.warn('Local phone access unavailable.'));
     desktopCapture?.start(true);
     hub.breaks.start(notifyBreak);
   }

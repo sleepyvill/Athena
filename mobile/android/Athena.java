@@ -21,7 +21,25 @@ public final class Athena extends Activity {
         web.removeCallbacks(timeout);
         web.postDelayed(timeout, 12000);
     }
-    private String landing, server;
+    private String landing, server, pin;
+
+    private boolean matchesPin(android.net.http.SslError error) {
+        if (pin == null || server == null || !server.equals(origin(Uri.parse(error.getUrl()))) ||
+            error.getPrimaryError() != android.net.http.SslError.SSL_UNTRUSTED) return false;
+        try {
+            byte[] der;
+            if (Build.VERSION.SDK_INT >= 29) {
+                der = error.getCertificate().getX509Certificate().getEncoded();
+            } else {
+                der = android.net.http.SslCertificate.saveState(error.getCertificate()).getByteArray("x509-certificate");
+            }
+            if (der == null) return false;
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(der);
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest) hex.append(String.format(java.util.Locale.ROOT,"%02x", b & 255));
+            return pin.equals(hex.toString());
+        } catch (Exception invalid) { return false; }
+    }
     private PermissionRequest pending;
     private final java.util.Set<String> approved = new java.util.HashSet<>();
 
@@ -39,6 +57,8 @@ public final class Athena extends Activity {
         web.removeCallbacks(timeout);
         cancelPermission();
         approved.clear();
+        web.clearSslPreferences();
+        pin = null;
         server = null;
         web.stopLoading();
         if (landing == null) {
@@ -68,7 +88,7 @@ public final class Athena extends Activity {
             return insets;
         });
         WebSettings s = web.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " AthenaCompanion/1.1");
+        s.setUserAgentString(s.getUserAgentString() + " AthenaCompanion/1.2");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
@@ -80,22 +100,26 @@ public final class Athena extends Activity {
                 Uri url = req.getUrl();
                 if (!req.isForMainFrame()) return true;
                 if ("athena-setup://change".equals(url.toString())) {
-                    getPreferences(0).edit().remove("server").apply();
+                    getPreferences(0).edit().remove("server").remove("pin").apply();
                     web.post(() -> setup(false));
                     return true;
                 }
                 String next = origin(url);
                 if (next == null || SETUP.equals(next)) return true;
                 String part = url.getEncodedFragment();
-                if (part != null && !part.matches("pair=[0-9]{8}")) return true;
+                if (part != null && !part.matches("pair=[0-9]{8}(&pin=[a-f0-9]{64})?")) return true;
                 if (!(next + "/" + (part == null ? "" : "#" + part)).equals(url.toString())) return true;
-                if (server == null) startConnection(next);
+                if (server == null) {
+                    pin = part != null && part.contains("&pin=") ? part.substring(part.indexOf("&pin=")+5) : null;
+                    if (pin != null && url.getPort()!=47832) { pin=null; return true; }
+                    startConnection(next);
+                }
                 return !next.equals(server);
             }
             @Override public void onPageFinished(WebView v, String url) {
                 if (server != null && server.equals(origin(Uri.parse(url)))) {
                     web.removeCallbacks(timeout);
-                    getPreferences(0).edit().putString("server", server).apply();
+                    getPreferences(0).edit().putString("server", server).putString("pin",pin).apply();
                 }
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
@@ -105,6 +129,7 @@ public final class Athena extends Activity {
                 if (r.isForMainFrame() && server != null) setup(true);
             }
             @Override public void onReceivedSslError(WebView v, SslErrorHandler h, android.net.http.SslError e) {
+                if (matchesPin(e)) { h.proceed(); return; }
                 h.cancel();
                 if (server != null) setup(true);
             }
@@ -156,6 +181,7 @@ public final class Athena extends Activity {
         String saved = origin(Uri.parse(getPreferences(0).getString("server", "")));
         if (saved == null || SETUP.equals(saved)) setup(false);
         else {
+            pin = getPreferences(0).getString("pin",null);
             startConnection(saved);
             web.loadUrl(saved + "/");
         }

@@ -63,10 +63,11 @@ let stream,timer,generation=0,scanned=null;
 function warn(text){warning.textContent=text;warning.hidden=false}
 if('__FAILED__'==='yes')warn('Couldn’t connect. Check your PC, network and HTTPS address, then retry.');
 function parse(value){
-  if(!/^https:\/\/[a-z0-9.\-]+(:\d{1,5})?\/?(#pair=\d{8})?$/i.test(value))throw Error();
+  if(!/^https:\/\/[a-z0-9.\-]+(:\d{1,5})?\/?(#pair=\d{8}(&pin=[a-f0-9]{64})?)?$/i.test(value))throw Error();
   const url=new URL(value);
   if(!url.hostname||url.hostname==='setup.athena.invalid'||url.port==='0'||url.port==='47831')throw Error();
-  if(url.hash&&!/^#pair=\d{8}$/.test(url.hash))throw Error();
+  if(url.hash&&!/^#pair=\d{8}(&pin=[a-f0-9]{64})?$/.test(url.hash))throw Error();
+  if(url.hash.includes('&pin=') && (url.port!=='47832'||!/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(url.hostname)||!/^\d+(\.\d+){3}$/.test(url.hostname)))throw Error();
   return url;
 }
 function stop(){

@@ -1,13 +1,13 @@
 # Athena phone companions
 
-The Android APK and iPhone IPA bundle an offline setup page and open your own Athena interface in the system web view. They require a running PC with [phone sync](../README.md#phone-sync) enabled and a trusted private HTTPS address. No model, host address, token or pairing code is built into either package.
+The Android APK and iPhone IPA bundle an offline setup page and open your own Athena interface in the system web view. They require a running PC with [phone sync](../README.md#phone-sync) enabled and a private HTTPS address verified by QR code or the phone’s trust store. No model, host address, token or pairing code is built into either package.
 
 ## Connect
 
-1. Open **Devices → Phone sync** on your computer. If there is no phone address, follow the HTTPS setup in the main README and restart Athena.
+1. Open **Devices → Phone sync** on your computer. On your trusted home network, select your Wi-Fi or Ethernet adapter and choose **Enable phone sync & show QR**. Use the 1.2 companion scanner for this mode. For browser pairing or manual addresses, use a trusted certificate as described in the main README.
 2. Install **Athena.apk** on Android 8 or later with an up-to-date System WebView. For iPhone, import **Athena.ipa** into a sideloading tool that signs and provisions the app for your device. The ARM64 build targets iOS 15 and later. Its ad hoc signature alone cannot install it on a stock iPhone.
 3. On your PC choose **Devices → Phone sync → Create pairing QR code**. In the companion tap **Scan QR code**, grant camera access and scan your PC’s code. Confirm the displayed address with **Pair with this PC**. Each code works once for two minutes. QR frames are processed on the phone.
-4. On iPhone you can also take a photo of the code inside setup. Alternatively paste the HTTPS pairing link, or type the PC's phone address and enter the eight digits manually. Never enter the desktop link or key. Scanning with the system camera pairs the web browser separately.
+4. On iPhone you can also take a photo of the code inside setup. With a trusted certificate you can alternatively paste the HTTPS pairing link, or type the PC's phone address and enter the eight digits manually. Never enter the desktop link or key. Scanning with the system camera pairs the web browser separately.
 5. The app automatically reconnects on launch. Use **Settings → Change PC** or the link on the pairing screen to switch computers. After a connection failure, check the private network and certificate. Selecting a different PC does not revoke existing access. Revoke old pairings under **Devices → Phone sync** on the original PC.
 
 Keep the app in the foreground during voice conversations. Background wake listening and screen capture depend on OS and web view capabilities. The iPhone build must be signed for your device. Browser tests alone cannot verify a particular iPhone or signing service.

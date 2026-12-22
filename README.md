@@ -120,6 +120,12 @@ Go is intended for coding agents. Athena identifies itself as Athena and sends a
 
 Use the [Android APK or iPhone IPA companion](mobile/README.md) or install the web app from your browser. The PC must be on and reachable. Phone access is disabled until an HTTPS listener is configured. Never forward the desktop port to the network.
 
+### Pair on a home network
+
+Install the **1.2 or newer** companion. Connect your phone to the same private network as your PC. On the PC, open **Devices → Phone sync**, select the home Wi-Fi or Ethernet adapter and click **Enable phone sync & show QR**. In the Athena app, tap **Scan QR code** and confirm the PC address. This mode requires OpenSSL on the PC. The phone checks the PC certificate against the fingerprint in the QR code. Only scan codes on your own PC. The normal camera app and manual address entry require the trusted HTTPS options below.
+
+The PC listens on the selected private IPv4 address, TCP port 47832, for devices on its subnet. Access resumes on restart if the adapter name, address and subnet still match. Turn off network access before changing networks. If the address or certificate changes, scan a fresh code. Turning off access closes the listener and preserves paired devices. Use **Revoke** to remove a pairing.
+
 ### Private connection with Tailscale
 
 If you already use Tailscale, put the host and phones on your private tailnet and enable MagicDNS and HTTPS certificates. The following optional helper requests a certificate for your PC's Tailscale DNS name. That hostname appears in public certificate transparency records. See the [Tailscale certificate guide](https://tailscale.com/kb/1153/enabling-https) and [CLI reference](https://tailscale.com/docs/reference/tailscale-cli?tab=zsh).
@@ -142,7 +148,7 @@ ATHENA_BIND=192.0.2.42
 ### Pair and revoke
 
 1. Open **Devices → Phone sync → Create pairing QR code** on the PC. In the Android or iPhone companion, tap **Scan QR code**, point at the PC, check the address and tap **Pair with this PC**. Each code expires in two minutes, allows five attempts and works once. The QR is generated locally. Keep it private.
-2. For a browser instead, scan with the phone’s camera app. Pairings are separate per browser or app. To pair manually, use the displayed HTTPS address and enter the eight digits shown beneath the QR. The companion reconnects to the saved address when launched. Select **Change PC** on the pairing page or in Settings to choose another host.
+2. With Tailscale or an existing trusted certificate, scan with the phone’s camera app. Pairings are separate per browser or app. To pair manually, use the displayed HTTPS address and enter the eight digits shown beneath the QR. The companion reconnects to the saved address when launched. Select **Change PC** on the pairing page or in Settings to choose another host.
 3. Conversation, notes and profile changes sync while connected. A paired phone can use the selected chat provider, including paid calls. It can only operate devices explicitly marked **Share with phones**. Desktop controls, credentials, model selection and permission changes stay on the host.
 4. Select **Revoke** beside a phone to block further requests. If the private interface or certificate is unavailable the host continues in desktop-only mode.
 

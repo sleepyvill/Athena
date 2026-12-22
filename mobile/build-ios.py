@@ -17,25 +17,26 @@ with tempfile.TemporaryDirectory(dir='.local') as temp:
     compile_flags = ['-fobjc-arc','-fblocks','-Oz','mobile/ios/Athena.m']
     if sys.platform == 'darwin':
         run(['xcrun','--sdk','iphoneos','clang','-arch','arm64','-miphoneos-version-min=15.0',
-             *compile_flags,'-framework','Foundation','-framework','UIKit','-framework','WebKit',
+             *compile_flags,'-framework','Foundation','-framework','Security','-framework','UIKit','-framework','WebKit',
              '-o',executable])
     else:
         obj = build / 'main.o'
         run(['clang','-target','arm64-apple-ios15.0',*compile_flags,'-c','-o',obj])
         # Public imports only. Use two-level binding and reject unresolved symbols.
         libs = {
-            '/usr/lib/libSystem.B.dylib': ['dyld_stub_binder'],
+            '/usr/lib/libSystem.B.dylib': ['dyld_stub_binder','_CC_SHA256','___stack_chk_guard','___stack_chk_fail'],
             '/usr/lib/libobjc.A.dylib': ['__objc_empty_cache', '_OBJC_METACLASS_$_NSObject'] +
                 ['_objc_' + s for s in ('alloc','autoreleasePoolPop','autoreleasePoolPush',
                     'msgSend','release','retain','retainAutoreleasedReturnValue','setProperty_nonatomic_copy',
                     'storeStrong','unsafeClaimAutoreleasedReturnValue','retainAutoreleaseReturnValue',
                     'autoreleaseReturnValue','retainBlock','retainAutorelease','alloc_init')],
-            'CoreFoundation': ['___CFConstantStringClassReference'],
+            'CoreFoundation': ['___CFConstantStringClassReference','_CFRelease','_CFDataGetLength','_CFDataGetBytePtr'],
+            'Security': ['_SecCertificateCopyData','_SecTrustGetCertificateAtIndex'],
             'Foundation': ['_NSStringFromClass'],
             'UIKit': ['_UIApplicationMain','_OBJC_METACLASS_$_UIResponder'],
             'WebKit': []
         }
-        for framework,names in [('Foundation','NSBundle NSHTTPURLResponse NSString NSUserDefaults NSURL NSURLRequest NSObject'),
+        for framework,names in [('Foundation','NSURLCredential NSBundle NSHTTPURLResponse NSString NSUserDefaults NSURL NSURLRequest NSObject'),
                                 ('UIKit','UIColor UIResponder UIScreen UIViewController UIWindow'),
                                 ('WebKit','WKWebView WKWebViewConfiguration')]:
             libs[framework] += ['_OBJC_CLASS_$_' + c for c in names.split()]
@@ -56,8 +57,8 @@ with tempfile.TemporaryDirectory(dir='.local') as temp:
              '-frames:v','1', app / f'Icon60@{scale}x.png'])
     info = dict(CFBundleDisplayName='Athena',CFBundleName='Athena',CFBundleExecutable='Athena',
                 CFBundleIdentifier='app.athenavoice.companion',CFBundleDevelopmentRegion='en',
-                CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='APPL', CFBundleVersion='2',
-                CFBundleShortVersionString='1.1', LSRequiresIPhoneOS=True, MinimumOSVersion='15.0',
+                CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='APPL', CFBundleVersion='3',
+                CFBundleShortVersionString='1.2', LSRequiresIPhoneOS=True, MinimumOSVersion='15.0',
                 UIDeviceFamily=[1], UIRequiredDeviceCapabilities=['arm64'], UILaunchScreen={},
                 CFBundleSupportedPlatforms=['iPhoneOS'], UIUserInterfaceStyle='Dark',
                 CFBundleIcons={'CFBundlePrimaryIcon':{'CFBundleIconFiles':['Icon60']}},

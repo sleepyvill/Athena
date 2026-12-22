@@ -54,7 +54,8 @@ const ui = {
 let panelController = new AbortController();
 let auth = localStorage.athenaKey || '';
 const hash = location.hash.slice(1);
-const pairingCode = location.protocol === 'https:' && /^pair=(\d{8})$/.exec(hash)?.[1];
+const pairingCode =
+  location.protocol === 'https:' && /^pair=(\d{8})(?:&pin=[a-f0-9]{64})?$/.exec(hash)?.[1];
 if (pairingCode) history.replaceState({}, '', location.pathname);
 if (/^[0-9a-f]{64}$/.test(hash)) {
   auth = hash;
