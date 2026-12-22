@@ -161,6 +161,10 @@ export function handler(
       const raw = await readBody(req, limit);
       const body = ['listen', 'vision', 'wake'].includes(op) ? {} : JSON.parse(raw);
       check(body && typeof body === 'object' && !Array.isArray(body));
+      if (op === 'firewall') {
+        check(!remote && id === 'owner' && lan, 'Firewall settings are only available on the host PC.');
+        return send(await lan.manageFirewall(body));
+      }
       if (!remote && id === 'owner' && lan && op === 'lan') {
         if (body.enabled === false) {
           lan.stop();

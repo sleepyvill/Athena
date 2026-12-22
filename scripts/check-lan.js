@@ -31,6 +31,8 @@ try {
   await page.click('[data-panel=devices]');
   await page.click('#sync');
   await page.click('#enableLan');
+  await page.waitForSelector('#firewallPrompt[open], #qr[src]');
+  if (await page.isVisible('#firewallPrompt')) await page.click('#skipRule');
   await page.waitForSelector('#qr[src]');
   const data = await page.getAttribute('#qr', 'src');
   const origin = 'https://' + network.ip + ':47832';

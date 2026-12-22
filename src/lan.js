@@ -1,3 +1,4 @@
+import { createFirewall } from './firewall.js';
 import { networkInterfaces } from 'node:os';
 import { BlockList } from 'node:net';
 import { createServer } from 'node:https';
@@ -24,15 +25,19 @@ export function networks(interfaces = networkInterfaces()) {
 }
 
 export function localPhone(dir, hub, makeHandler) {
-  let server,
+  const firewall = createFirewall();
+  let active,
+    server,
     busy = false;
   const config = join(dir, 'lan.json');
   function stop() {
+    check(!busy, 'Wait for the current phone setup to finish.');
     rmSync(config, { force: true });
     if (!server) return;
     hub.disablePhone();
     server.close();
     server.closeAllConnections();
+    active = undefined;
     server = undefined;
   }
   async function enable(ip) {
@@ -94,6 +99,7 @@ export function localPhone(dir, hub, makeHandler) {
       );
       await new Promise((resolve, reject) => candidate.once('error', reject).listen(47832, ip, resolve));
       writeFileSync(config, JSON.stringify(network), { mode: 0o600 });
+      active = network;
       server = candidate;
       hub.enableLan(origin, pin);
     } catch (e) {
@@ -114,5 +120,19 @@ export function localPhone(dir, hub, makeHandler) {
       await enable(saved.ip);
     else rmSync(config, { force: true });
   }
-  return { enable, stop, restore, networks };
+  async function manageFirewall(body) {
+    check(!busy, 'Phone setup is in progress.');
+    check(
+      active &&
+        networks().some((n) => n.ip === active.ip && n.name === active.name && n.cidr === active.cidr),
+      'Check the PC network and enable phone sync again.'
+    );
+    busy = true;
+    try {
+      return await firewall(active, body);
+    } finally {
+      busy = false;
+    }
+  }
+  return { enable, stop, restore, networks, manageFirewall };
 }

@@ -1286,3 +1286,24 @@ dialog #notice {
   margin: 14px auto;
   text-align: center;
 }
+
+#firewallPrompt {
+  margin: auto;
+  width: min(420px, 92vw);
+  height: auto;
+  max-height: 90dvh;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+#firewallPrompt h2 {
+  font-size: 30px;
+}
+#manualRule code {
+  display: block;
+  user-select: all;
+  background: #0d0c20;
+  padding: 12px;
+  border-radius: 12px;
+}

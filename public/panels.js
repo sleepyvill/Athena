@@ -645,10 +645,116 @@ export function renderPanel(name, s, ui) {
         <article>${escape(s.phoneUrl)}</article>
         ${wide('pairCode', 'Create pairing QR code')}
         <div id="pairing" hidden><img id="qr" alt="Scan to pair this phone"><div id="code" class="code"></div><p id="expires"></p></div>
-        ${s.lanActive ? wide('disableLan', 'Turn off network access', false) : ''}`
+        ${
+          s.lanActive
+            ? `<article><strong>Firewall</strong><p id="firewallStatus" role="status">Checking firewall…</p>
+          <button class="wide" id="firewallSettings" disabled>Firewall settings</button></article>
+          <dialog id="firewallPrompt" aria-labelledby="firewallTitle"></dialog>
+          ${wide('disableLan', 'Turn off network access', false)}`
+            : ''
+        }`
         : lanSetup
     }
       <h3>Paired devices</h3>${s.phones.map((phone) => '<div class="row">' + escape(phone.name) + '<button data-revoke="' + phone.id + '">Revoke</button></div>').join('') || '<p>No devices paired.</p>'}`);
+    const firewallStatus = $('#firewallStatus');
+    let beforePair;
+    if (firewallStatus) {
+      let checked,
+        prompted = false;
+      const button = $('#firewallSettings');
+      const prompt = $('#firewallPrompt');
+      const inspect = async () => {
+        const info = await request('firewall', { action: 'check' });
+        firewallStatus.textContent = info.managed
+          ? 'Phone sync rule found · ' + info.kind
+          : info.sources.length
+            ? 'Existing firewall access for ' + info.sources.join(', ')
+            : info.kind === 'UFW off'
+              ? 'UFW is disabled.'
+              : 'If pairing fails, check inbound TCP port 47832.';
+        return info;
+      };
+      const load = () =>
+        inspect().catch((error) => {
+          firewallStatus.textContent = error.message;
+          button.disabled = false;
+          return null;
+        });
+      checked = load().finally(() => {
+        button.disabled = false;
+      });
+      const show = (info) => {
+        if (!info || !prompt.isConnected || !prompt.closest('#drawer[open]')) return;
+        prompted = true;
+        const remove = info.action === 'remove';
+        const title = remove
+          ? 'Remove phone access?'
+          : info.action
+            ? 'Allow phone connections?'
+            : 'Check your firewall';
+        prompt.innerHTML = `<h2 id="firewallTitle">${title}</h2>
+          <p>${info.sources.length && info.action === 'allow' ? 'A rule already allows ' + escape(info.sources.join(', ')) + '. Only add a wider rule if other phones need access. ' : ''}
+          ${remove ? 'Remove the firewall rule for this network. Phones may stop connecting.' : info.kind === 'UFW off' ? 'UFW is disabled. Check your Wi-Fi and local network permissions.' : 'Allow inbound connections from this subnet only on a trusted home network. Pairing still requires a code.'}</p>
+          <article><strong>${escape(info.kind === 'manual' ? 'Local network' : info.kind)} · TCP 47832</strong>
+          <p>${escape(info.name)} · ${escape(info.ip)}<br>From ${escape(info.subnet)}${info.kind === 'Windows Firewall' ? ' · Private profile only' : ''}</p></article>
+          <p>${info.kind === 'firewalld' ? 'This rule lasts until firewalld reloads or the PC restarts.' : info.action && !remove ? 'The rule stays in place until removed, even when phone sync is off.' : ''}</p>
+          ${info.action && info.canApply ? '<p>Your PC will ask for administrator approval.</p>' : info.action ? '<p>Automatic approval is unavailable in this session.</p>' : ''}
+          <div id="firewallResult" role="status"></div>
+          ${info.manual ? `<div id="manualRule" ${info.canApply ? 'hidden' : ''}><p>Run in ${info.kind === 'Windows Firewall' ? 'an administrator terminal' : 'your PC terminal'} if needed.</p><code></code>${wide('copyRule', 'Copy command', false)}</div>` : ''}
+          ${info.canApply ? wide('approveRule', remove ? 'Remove rule' : 'Allow through firewall') : ''}
+          ${wide('skipRule', info.canApply ? 'Cancel' : 'Close', false)}`;
+        const cancel = $('#skipRule');
+        cancel.onclick = () => prompt.close();
+        if (info.manual) {
+          $('#manualRule code').textContent = info.manual;
+          click('#copyRule', async () => {
+            await navigator.clipboard.writeText(info.manual);
+            $('#copyRule').textContent = 'Copied';
+          });
+        }
+        if (info.canApply)
+          click('#approveRule', async (event) => {
+            const approve = event.currentTarget;
+            const result = $('#firewallResult');
+            const fallback = $('#manualRule');
+            cancel.disabled = true;
+            prompt.oncancel = (e) => e.preventDefault();
+            result.textContent = 'Waiting for administrator approval…';
+            try {
+              const { action, ip, name, subnet, kind } = info;
+              const reply = await request('firewall', { action, ip, name, subnet, kind });
+              if (reply.failed) {
+                result.textContent = 'Approval was cancelled or the rule could not be changed.';
+                fallback.hidden = false;
+                return;
+              }
+              approve.hidden = true;
+              result.textContent = remove
+                ? 'Rule removed.'
+                : 'Rule added. You can now scan the QR code.';
+              cancel.textContent = 'Done';
+              checked = load();
+            } catch (error) {
+              result.textContent = error.message;
+            } finally {
+              cancel.disabled = false;
+              prompt.oncancel = null;
+            }
+          });
+        prompt.showModal();
+        cancel.focus();
+        return new Promise((resolve) => prompt.addEventListener('close', resolve, { once: true }));
+      };
+      click('#firewallSettings', async () => {
+        checked = load();
+        await show(await checked);
+      });
+      beforePair = async () => {
+        const info = await checked;
+        if (info && !prompted && !info.managed && !info.sources.length && info.kind !== 'UFW off')
+          await show(info);
+      };
+    }
     if ($('#enableLan'))
       click('#enableLan', async (event) => {
         const button = event.currentTarget;
@@ -662,6 +768,8 @@ export function renderPanel(name, s, ui) {
     if ($('#pairCode'))
       click('#pairCode', async () => {
         const box = $('#pairing');
+        await beforePair?.();
+        if (!box.isConnected || !box.closest('dialog[open]')) return;
         const result = await request('code');
         if (!box.isConnected) return;
         box.hidden = false;

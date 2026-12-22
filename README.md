@@ -126,6 +126,12 @@ Install the **1.2 or newer** companion. Connect your phone to the same private n
 
 The PC listens on the selected private IPv4 address, TCP port 47832, for devices on its subnet. Access resumes on restart if the adapter name, address and subnet still match. Turn off network access before changing networks. If the address or certificate changes, scan a fresh code. Turning off access closes the listener and preserves paired devices. Use **Revoke** to remove a pairing.
 
+### Firewall approval
+
+When generating a home network QR code, Athena checks the PC firewall. If it cannot find a matching rule, review the prompt before scanning. Skip it if your phone already connects. **Allow through firewall** requests administrator approval for inbound TCP 47832 from the selected IPv4 subnet to this PC’s selected address. This allows other devices on that subnet to reach the pairing service. Only approve on a trusted network. The QR countdown starts after you close the prompt.
+
+**Devices → Phone sync → Firewall settings** lets you review the rule or remove it before turning off network access. Windows uses the Private profile. Windows and UFW rules persist after closing Athena. The firewalld rule is temporary until a reload or reboot. Linux uses PolicyKit when available. If the PC blocks elevation, Athena shows a command you can review and copy. Detection can miss custom rules and rules hidden by OS permissions. Other firewalls require manual setup.
+
 ### Private connection with Tailscale
 
 If you already use Tailscale, put the host and phones on your private tailnet and enable MagicDNS and HTTPS certificates. The following optional helper requests a certificate for your PC's Tailscale DNS name. That hostname appears in public certificate transparency records. See the [Tailscale certificate guide](https://tailscale.com/kb/1153/enabling-https) and [CLI reference](https://tailscale.com/docs/reference/tailscale-cli?tab=zsh).
