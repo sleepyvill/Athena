@@ -47,6 +47,7 @@ const titles = {
   unlock: 'Open Athena',
   camera: 'Screen & camera',
   screen: 'Screen & camera',
+  connect: 'Connect',
   sync: 'Phone sync'
 };
 export function renderPanel(name, s, ui) {
@@ -411,7 +412,7 @@ export function renderPanel(name, s, ui) {
         .map(([key, v]) => option(key, v.label, s.config.provider))
         .join('')}</select>
       <div id="modelExtras"></div>
-      <p>Changing providers clears this shared conversation. Saved memories stay available.</p>${wide('apply', 'Use model')}</form>`);
+      <p>Changing providers clears shared and independent chat histories. Saved memories stay available.</p>${wide('apply', 'Use model')}</form>`);
     const extras = () => {
       const id = $('#provider').value,
         sr = s.providers[id],
@@ -510,8 +511,10 @@ export function renderPanel(name, s, ui) {
       await save('model', body);
       notify('Model selected.');
     });
+  } else if (name === 'connect') {
+    ui.connect.panel(ui.panelSignal);
   } else if (name === 'memory') {
-    html(`<p>Say “Remember that I prefer short answers” or save a note here. These notes sync with your paired devices. Keep passwords and secrets out.</p>
+    html(`<p>Say “Remember that I prefer short answers” or save a note here. ${s.solo ? 'These notes stay in this device’s conversation.' : 'These notes sync with your paired devices.'} Keep passwords and secrets out.</p>
       <form id="note">${field('New memory', 'text', '', 'text', 'required maxlength="250" placeholder="Something to remember…"')}${wide('addNote', 'Save memory')}</form>
       <h3>Saved memories · ${s.memories.length}</h3>
       ${s.memories
@@ -522,7 +525,7 @@ export function renderPanel(name, s, ui) {
             '<article class="row"><strong>' +
             escape(m.text) +
             '</strong>' +
-            (s.owner
+            (s.owner || s.solo
               ? '<button aria-label="Forget" data-forget="' + m.id + '">' + icon('trash-2') + '</button>'
               : '') +
             '</article>'
@@ -533,8 +536,8 @@ export function renderPanel(name, s, ui) {
     for (const button of target.querySelectorAll('[data-forget]'))
       button.onclick = run(() => save('forget', { id: button.dataset.forget }, 'memory'));
   } else if (name === 'history') {
-    html(`<p>Your last 50 conversation turns sync across paired devices. Hardware commands stay out of chat history.</p>
-      ${s.history.length && s.owner ? wide('clear', 'Clear history', false) : ''}
+    html(`<p>${s.solo ? 'Independent chat · last 50 turns on this device.' : 'Your last 50 conversation turns sync across paired devices.'} Hardware commands stay out of chat history.</p>
+      ${s.history.length && (s.owner || s.solo) ? wide('clear', 'Clear history', false) : ''}
       ${
         s.history.length
           ? s.history
@@ -555,7 +558,13 @@ export function renderPanel(name, s, ui) {
       }`);
     if ($('#clear'))
       click('#clear', () => {
-        if (confirm('Clear the conversation on all paired devices?'))
+        if (
+          confirm(
+            s.solo
+              ? 'Clear this independent conversation?'
+              : 'Clear the conversation on all paired devices?'
+          )
+        )
           return save('clear', {}, 'history');
       });
   } else if (name === 'devices') {
@@ -571,7 +580,7 @@ export function renderPanel(name, s, ui) {
         .map(([k, l]) => option(k, l, v || 'ask'))
         .join('') +
       '</select>';
-    html(`${
+    html(`${wide('openConnect', icon('radio') + ' Connect & send media', false)}${
       s.owner
         ? '<button class="wide" id="sync">' +
           icon('smartphone') +
@@ -598,6 +607,7 @@ export function renderPanel(name, s, ui) {
         )
         .join('')}
       ${s.owner ? wide('add', icon('plus') + ' Add device') : ''}`);
+    click('#openConnect', () => open('connect'));
     if (s.owner) {
       click('#sync', () => open('sync'));
       click('#add', () => open('add'));

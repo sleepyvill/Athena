@@ -1307,3 +1307,261 @@ dialog #notice {
   padding: 12px;
   border-radius: 12px;
 }
+
+/* Connect */
+#connectDevices {
+  margin-left: -9px;
+  padding: 9px;
+  border-radius: 50%;
+  color: #d6c8ff;
+}
+#connectDevices.linked {
+  color: #79f5d7;
+  background: #58f1d615;
+}
+#linkBadge {
+  position: fixed;
+  z-index: 3;
+  top: calc(83px + env(safe-area-inset-top));
+  left: clamp(12px, 4vw, 66px);
+  max-width: 45vw;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 650;
+  border-radius: 20px;
+  background: #171532ed;
+  border: 1px solid #8de2d964;
+  color: #91f4da;
+  overflow-wrap: anywhere;
+}
+#linkBadge:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 12px currentColor;
+  flex: none;
+}
+#orbit {
+  position: absolute;
+  align-self: center;
+  height: 82%;
+  max-width: 91vw;
+  aspect-ratio: 1;
+  opacity: 0;
+  transition: opacity 0.45s;
+}
+body:is([data-remote='listen'], [data-remote='speak'], [data-remote='wait']) #orbit {
+  opacity: 1;
+}
+#orbit i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid #a981ff88;
+  border-left-color: transparent;
+  border-bottom-color: transparent;
+}
+#orbit i:after {
+  content: '';
+  position: absolute;
+  left: 49%;
+  top: -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff5d6;
+  box-shadow: 0 0 12px 3px #e2b5ff;
+}
+#orbit i:nth-child(2) {
+  inset: -4%;
+  animation-direction: reverse;
+  animation-duration: 5s;
+}
+#orbit i:nth-child(3) {
+  inset: -8%;
+  animation-duration: 7s;
+}
+body[data-remote='listen'] #orbit i {
+  border-top-color: #71efda;
+  border-right-color: #71efda88;
+}
+body[data-remote='speak'] #character #mouth {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:is([data-remote='listen'], [data-remote='speak'], [data-remote='wait']) #orbit i {
+    animation-name: orbit;
+    animation-iteration-count: infinite;
+    animation-timing-function: linear;
+  }
+  #orbit i:first-child {
+    animation-duration: 3s;
+  }
+  @keyframes orbit {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+.sendTools {
+  display: flex;
+  gap: 10px;
+}
+#panel .transfer {
+  width: 100%;
+  margin: 5px 0;
+  text-align: left;
+  justify-content: flex-start;
+  background: #c3a7ff0b;
+}
+.transfer > div {
+  min-width: 0;
+}
+.transfer span {
+  font-size: 21px;
+  color: #c6adff;
+}
+#panel .transfer small {
+  display: block;
+  margin: 2px 0;
+}
+.relayDialog {
+  width: min(440px, 94vw);
+  height: auto;
+  max-height: 88dvh;
+  margin: auto;
+  padding: 24px;
+  overflow-wrap: anywhere;
+  border: 1px solid #bea1fa50;
+  border-radius: 24px;
+}
+.relayDialog p {
+  color: var(--soft);
+  font-size: 14px;
+}
+.relayDialog > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.relayDialog button {
+  padding: 11px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  flex: none;
+}
+#incomingYes,
+#saveFile {
+  color: #18102d;
+  background: #d0baff;
+  font-weight: 650;
+}
+#viewer {
+  width: min(1100px, 96vw);
+  padding: 16px;
+}
+#mediaBody {
+  display: grid;
+  place-items: center;
+  margin: 15px 0;
+  background: #080717;
+  border-radius: 14px;
+  overflow: auto;
+  min-height: 100px;
+  max-height: 63dvh;
+}
+#mediaBody :is(video, img) {
+  max-width: 100%;
+  max-height: 63dvh;
+  object-fit: contain;
+}
+#mediaBody audio {
+  width: min(480px, 100%);
+}
+#mediaName {
+  min-width: 0;
+}
+#incoming.capturing,
+#incoming.capturing::backdrop {
+  opacity: 0;
+  backdrop-filter: none;
+}
+#noteBox audio {
+  width: 100%;
+  margin-top: 14px;
+}
+#noteBox strong {
+  color: #ffb6c9;
+  font-size: 12px;
+}
+#orbitFrame {
+  position: absolute;
+  inset: -6% -16px 0;
+  display: grid;
+  place-items: center;
+  overflow: clip;
+}
+#orbit {
+  position: relative;
+  max-width: 90vw;
+}
+.relayTarget {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#panel .relayTarget label {
+  margin: 0;
+  white-space: nowrap;
+  font-weight: 600;
+}
+#panel .relayTarget select {
+  flex: 1;
+  min-width: 0;
+}
+#panel .relayTarget select:disabled {
+  appearance: none;
+  background: transparent;
+  border: none;
+  text-align: right;
+  color: var(--violet);
+  opacity: 1;
+}
+.relayTarget span,
+#panel .transfer span {
+  width: 37px;
+  height: 37px;
+  background: #b795ff19;
+  color: #dac8ff;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 12px;
+}
+#panel .transfer {
+  gap: 13px;
+}
+#panel #liveSettings {
+  background:
+    radial-gradient(ellipse at 10% 0%, #7355c62e, transparent 85%),
+    linear-gradient(125deg, #aa9cff0d, #a88fff03);
+  border-color: #bfacff40;
+  padding: 17px;
+}
+#panel #liveSettings strong {
+  font-size: 16px;
+}
+#panel .sendTools button {
+  padding-inline: 7px;
+  gap: 7px;
+}
+#panel .sendTools svg {
+  width: 18px;
+}
+#transferStatus {
+  font-size: 12px;
+  text-align: center;
+}

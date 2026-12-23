@@ -85,6 +85,9 @@ sharing = capture.Sharing(Portal(), 'original', 6)
 
 def check():
     if len([v for v in events if v['event']=='frame']) == 2:
+        if not any(v['event']=='snapshot' for v in events):
+            sharing.feeds['screen']['shot'] = 'fixture'
+            return True
         sharing.window.destroy()
         return False
     return True
@@ -96,7 +99,8 @@ try:
     Gtk.main()
     assert sharing.states == {'screen': 'on', 'camera': 'on'}, sharing.states
     assert any(v.get('token') == 'reissued' for v in events)
-    assert {v['source'] for v in events if v.get('jpeg','').startswith('/9j/')} == {'screen', 'camera'}
+    assert any(v['event']=='snapshot' and v['key']=='fixture' and v['jpeg'].startswith('/9j/') for v in events)
+    assert {v['source'] for v in events if v['event']=='frame' and v.get('jpeg','').startswith('/9j/')} == {'screen', 'camera'}
     assert events[-1]['event'] == 'stop'
 finally:
     sharing.release('screen')

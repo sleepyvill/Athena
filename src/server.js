@@ -1,4 +1,5 @@
 import { localPhone } from './lan.js';
+import { maxMedia } from './relay.js';
 import http from 'node:http';
 import { gzipSync } from 'node:zlib';
 import https from 'node:https';
@@ -42,7 +43,7 @@ assets.set(
   )
 );
 const icons =
-  'mic audio-lines keyboard arrow-up x settings history brain monitor tablet-smartphone volume-2 volume-x square plus play pause trash-2 check eye eye-off camera screen-share gamepad-2 circle-help chevron-down chevron-right cpu laptop lightbulb headphones mouse folder lock smartphone link power save refresh-cw book-open clock-3 computer sparkles timer shield-check minimize-2 maximize-2 circle-stop unplug plug pencil-line send-horizontal messages-square menu bot wifi cloud'.split(
+  'paperclip image radio mic audio-lines keyboard arrow-up x settings history brain monitor tablet-smartphone volume-2 volume-x square plus play pause trash-2 check eye eye-off camera screen-share gamepad-2 circle-help chevron-down chevron-right cpu laptop lightbulb headphones mouse folder lock smartphone link power save refresh-cw book-open clock-3 computer sparkles timer shield-check minimize-2 maximize-2 circle-stop unplug plug pencil-line send-horizontal messages-square menu bot wifi cloud'.split(
     ' '
   );
 function sprite() {
@@ -114,7 +115,8 @@ export function handler(
     hub.breaks.setViews(() =>
       desktopCapture?.status().running ? desktopCapture.current() : scenes.latest('owner')
     );
-  let jobs = 0;
+  let jobs = 0,
+    uploads = 0;
   return async (req, res) => {
     const address = origin || 'http://127.0.0.1:' + req.socket.localPort;
     const send = (value, status = 200, type = 'application/json') => {
@@ -126,7 +128,7 @@ export function handler(
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:"
+      "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:"
     );
     res.setHeader(
       'Permissions-Policy',
@@ -157,10 +159,51 @@ export function handler(
         remote
       );
       if (!id && !(remote && op === 'pair')) return send({ locked: true, phone: remote }, 401);
+      if (op === 'upload') {
+        check(
+          id && uploads < 2 && Number(req.headers['content-length'] || 0) <= maxMedia,
+          'Send one file at a time, up to 32 MB.'
+        );
+        uploads++;
+        try {
+          const payload = await readBody(req, maxMedia);
+          return send(
+            hub.relay.upload(
+              id,
+              url.searchParams.get('to'),
+              payload,
+              req.headers['content-type'],
+              url.searchParams.get('name'),
+              url.searchParams.get('shot')
+            )
+          );
+        } finally {
+          uploads--;
+        }
+      }
       const limit = op === 'listen' ? 960000 : op === 'wake' ? 112000 : op === 'vision' ? 420000 : 16384;
       const raw = await readBody(req, limit);
       const body = ['listen', 'vision', 'wake'].includes(op) ? {} : JSON.parse(raw);
       check(body && typeof body === 'object' && !Array.isArray(body));
+      if (op === 'events') {
+        const abort = new AbortController();
+        res.once('close', () => abort.abort());
+        const events = await hub.relay.poll(id, abort.signal);
+        if (!res.destroyed) send(events);
+        return;
+      }
+      if (op === 'media') {
+        const file = hub.relay.file(id, body.key);
+        return send(file.data, 200, file.meta.type);
+      }
+      if (op === 'desktopShot') {
+        check(
+          id === 'owner' && !remote && desktopCapture?.status().sources?.screen === 'on',
+          'Start desktop sharing on your PC.'
+        );
+        const frame = await desktopCapture.snapshot();
+        return send(hub.relay.upload(id, body.to, frame, 'image/jpeg', 'PC screenshot.jpg', body.shot));
+      }
       if (op === 'firewall') {
         check(!remote && id === 'owner' && lan, 'Firewall settings are only available on the host PC.');
         return send(await lan.manageFirewall(body));

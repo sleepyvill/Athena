@@ -1,6 +1,7 @@
 package app.athenavoice.companion;
 
 import android.Manifest;
+import android.content.Intent;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.pm.PackageManager;
@@ -14,6 +15,18 @@ import java.util.ArrayList;
 public final class Athena extends Activity {
     private static final String SETUP = "https://setup.athena.invalid";
     private WebView web;
+    private ValueCallback<Uri[]> chooser;
+    private void finishPicker(Uri uri) {
+        ValueCallback<Uri[]> pendingFile=chooser;
+        chooser=null;
+        if(pendingFile!=null) pendingFile.onReceiveValue(uri==null?null:new Uri[]{uri});
+    }
+    @Override protected void onActivityResult(int code,int result,Intent intent) {
+        super.onActivityResult(code,result,intent);
+        if(code!=42)return;
+        Uri uri=result==RESULT_OK && intent!=null ? intent.getData() : null;
+        finishPicker(uri!=null && "content".equals(uri.getScheme()) ? uri : null);
+    }
     private final Runnable timeout = () -> setup(true);
     private void startConnection(String next) {
         server = next;
@@ -57,6 +70,7 @@ public final class Athena extends Activity {
         web.removeCallbacks(timeout);
         cancelPermission();
         approved.clear();
+        finishPicker(null);
         web.clearSslPreferences();
         pin = null;
         server = null;
@@ -88,7 +102,7 @@ public final class Athena extends Activity {
             return insets;
         });
         WebSettings s = web.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " AthenaCompanion/1.2");
+        s.setUserAgentString(s.getUserAgentString() + " AthenaCompanion/1.3");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
@@ -135,6 +149,16 @@ public final class Athena extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> result,FileChooserParams params){
+                if(server==null || v.getUrl()==null || !server.equals(origin(Uri.parse(v.getUrl()))))return false;
+                finishPicker(null);
+                chooser=result;
+                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","audio/*","video/*"});
+                try { startActivityForResult(pick,42); }
+                catch(android.content.ActivityNotFoundException e) { finishPicker(null); }
+                return true;
+            }
             @Override public void onPermissionRequest(PermissionRequest r) {
                 String active = server == null ? SETUP : server;
                 if (pending != null || !active.equals(origin(r.getOrigin()))) {
@@ -207,6 +231,7 @@ public final class Athena extends Activity {
     @Override protected void onDestroy() {
         cancelPermission();
         web.removeCallbacks(timeout);
+        finishPicker(null);
         web.destroy();
         super.onDestroy();
     }

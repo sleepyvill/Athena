@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync, existsSync, renameSync, unlinkSync } from 
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { root, data, hasVision } from './paths.js';
-import { check } from './devices.js';
+import { randomUUID } from 'node:crypto';
+import { check, InputError } from './devices.js';
 import { createScenes } from './scenes.js';
 import { describe } from './vision.js';
 
@@ -48,7 +49,26 @@ export function createAlways({
         'Could not clear the saved preference. Remove .local/desktop-vision.json before restarting Athena.';
     }
   }
+  let capture;
+  function snapshot() {
+    check(child && !capture && sources.screen === 'on', 'Wait for the shared screen to be ready.');
+    return new Promise((resolve, reject) => {
+      const key = randomUUID();
+      const timer = setTimeout(() => capture?.finish(), 9000);
+      capture = {
+        key,
+        finish(data) {
+          clearTimeout(timer);
+          capture = null;
+          if (data) resolve(Buffer.from(data, 'base64'));
+          else reject(new InputError('No screen frame arrived. Check desktop sharing and retry.'));
+        }
+      };
+      child.stdin.write(JSON.stringify({ snapshot: key }) + '\n');
+    });
+  }
   function stop(remember = false) {
+    capture?.finish();
     const previous = child;
     child = null;
     sources = {};
@@ -105,12 +125,17 @@ export function createAlways({
         stop();
         return;
       }
+      if (msg.event === 'snapshot') {
+        if (capture && msg.key === capture.key && sources.screen === 'on') capture.finish(msg.jpeg);
+        return;
+      }
       const source = msg.source;
       if (!['camera', 'screen'].includes(source)) return;
       if (msg.event === 'status') {
         if (!['on', 'waiting', 'unavailable', 'denied', 'ended'].includes(msg.state)) return;
         sources[source] = msg.state;
         if (msg.state !== 'on') {
+          if (source === 'screen') capture?.finish();
           scenes.clear('desktop', source);
           endObservation?.(source);
           if (msg.state !== 'waiting') forget();
@@ -144,5 +169,5 @@ export function createAlways({
     });
     return status();
   }
-  return { start, stop, status, current };
+  return { start, stop, status, current, snapshot };
 }

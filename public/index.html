@@ -44,6 +44,9 @@
     </header>
     <main>
       <div id="stage">
+        <div id="orbitFrame" aria-hidden="true">
+          <div id="orbit"><i></i><i></i><i></i></div>
+        </div>
         <div id="character">
           <img src="/athena.png" alt="Athena, with a gold owl pin and a starry cape" draggable="false" />
           <svg viewBox="0 0 1254 1254" class="face" aria-hidden="true">
@@ -110,7 +113,15 @@
         </button>
       </div>
       <form id="composer">
-        <svg><use href="/icons.svg#keyboard" /></svg>
+        <button
+          id="connectDevices"
+          type="button"
+          data-panel="connect"
+          aria-label="Connect and send media"
+          title="Connect and send media"
+        >
+          <svg><use href="/icons.svg#paperclip" /></svg>
+        </button>
         <input
           autocomplete="off"
           maxlength="1500"
@@ -144,6 +155,20 @@
         </button>
       </div>
       <div id="panel"></div>
+    </dialog>
+    <button id="linkBadge" hidden title="Open Connect"></button>
+    <dialog id="incoming" class="relayDialog" aria-labelledby="incomingTitle">
+      <h2 id="incomingTitle"></h2>
+      <p id="incomingText"></p>
+      <p role="alert" id="incomingError"></p>
+      <div><button id="incomingNo">Decline</button><button id="incomingYes">Accept</button></div>
+    </dialog>
+    <dialog id="viewer" class="relayDialog" aria-labelledby="mediaName">
+      <div>
+        <strong id="mediaName"></strong><button aria-label="Close viewer" id="closeViewer">✕</button>
+      </div>
+      <section id="mediaBody"></section>
+      <div><button id="removeFile">Delete</button><button id="saveFile">Save</button></div>
     </dialog>
     <div id="notice" hidden role="alert"></div>
   </body>

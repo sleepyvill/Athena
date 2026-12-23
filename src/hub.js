@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, chmodSync } from 'node:fs';
+import { createRelay } from './relay.js';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { join, isAbsolute } from 'node:path';
 import { available, hasVision, hasWake, hasParakeet } from './paths.js';
@@ -46,6 +47,10 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       games: 'steam_app_,minecraft,roblox,valorant,fortnite,cs2,dota2,league of legends'
     }
   });
+  db.spaces ??= {};
+  const solo = (id) => db.spaces[id]?.solo === true;
+  const space = (id) => (solo(id) ? db.spaces[id] : db);
+  const relay = createRelay(() => db.phones, solo);
   let rev = randomUUID(),
     phonePin,
     pairing,
@@ -98,8 +103,9 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       rev,
       owner,
       profile: db.profile,
-      history: owner ? db.history : db.history.filter((t) => !t.personal),
-      memories: db.memories,
+      solo: solo(id),
+      history: owner ? space(id).history : space(id).history.filter((t) => !t.personal),
+      memories: space(id).memories,
       config: { provider, model, cloud: Boolean(providers[provider].env) },
       engines: { ...available(), parakeet: hasParakeet(), vision: hasVision(), wake: hasWake() },
       devices: visibleDevices(id).map(({ id, type, name, mode, shared }) => ({
@@ -127,16 +133,16 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
         : {})
     };
   }
-  function memorize(text) {
+  function memorize(id, text) {
     const fact = text.trim().replace(/[.!]+$/, '');
     check(fact && fact.length <= 250, 'Memories can be up to 250 characters.');
     check(
       !/\b(?:password|passcode|api key|private key|seed phrase|access token)\b/i.test(fact),
       'Please keep secrets out of memory.'
     );
-    if (!db.memories.some((m) => normalize(m.text) === normalize(fact))) {
-      check(db.memories.length < 60, 'Memory is full. Remove an old note first.');
-      db.memories.push({ id: randomUUID(), text: fact });
+    if (!space(id).memories.some((m) => normalize(m.text) === normalize(fact))) {
+      check(space(id).memories.length < 60, 'Memory is full. Remove an old note first.');
+      space(id).memories.push({ id: randomUUID(), text: fact });
       save();
     }
   }
@@ -163,7 +169,7 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       throw new InputError('That action failed. Check the app, device connection and OS permissions.');
     }
   }
-  async function ask(id, body) {
+  async function ask(id, body, linked) {
     const text = body.text?.trim();
     check(text && text.length <= 1500, 'Enter a message of up to 1,500 characters.');
     const simple = text.replace(/^(?:hey[, ]+)?athena[, ]+/i, '').trim();
@@ -172,27 +178,35 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       return { reply: 'Learning is paused. You can enable it again in Memory.' };
     }
     let learned = 0;
-    if (id === 'owner' && !/^(?:please )?remember /i.test(simple)) {
+    if (id === 'owner' && !linked && !/^(?:please )?remember /i.test(simple)) {
       const direct = learning.answer(simple);
       if (!/^(?:what (?:will|am) i|what do you (?:think|predict)|what(?:'s| is) next)/i.test(simple)) {
         learned = learning.message(simple, body.voice === true ? 'Voice' : 'Chat');
       }
       if (direct) return { reply: direct };
     }
-    const result = await respond(id, body, text, simple);
+    const result = await respond(id, body, text, simple, linked);
+    if (
+      linked &&
+      (body.observations?.screen || body.observations?.camera) &&
+      /\b(camera|webcam|screen|see|looking|what am i doing)\b/i.test(simple)
+    )
+      result.privateReply = true;
     if (learned) result.learned = learned;
     return result;
   }
-  async function respond(id, body, text, simple) {
+  async function respond(id, body, text, simple, linked) {
     const saveThis = simple.match(/^(?:please )?remember (?:that )?(.+)$/i);
     if (saveThis) {
-      memorize(saveThis[1]);
+      memorize(id, saveThis[1]);
       return { reply: "I've saved that in memory." };
     }
     if (/^(?:what do you remember(?: about me)?|list memor(?:y|ies))[?.!]*$/i.test(simple)) {
       return {
-        reply: db.memories.length
-          ? db.memories.map((m) => m.text).join('. ') + '.'
+        reply: space(id).memories.length
+          ? space(id)
+              .memories.map((m) => m.text)
+              .join('. ') + '.'
           : "I haven't saved any memories yet."
       };
     }
@@ -252,10 +266,11 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     const cmd = await route(text, visibleDevices(id), id === 'owner' ? routines : []);
     if (cmd) return dispatch(id, cmd);
     const version = epoch;
-    const config = db.config;
-    const learned = id === 'owner' ? learning.context() : [];
-    const context = { memories: [...db.memories, ...learned], name: db.profile.name };
-    const history = db.history.filter(
+    const conversation = space(id);
+    const config = solo(id) ? { ...db.config, session: conversation.session } : db.config;
+    const learned = id === 'owner' && !linked ? learning.context() : [];
+    const context = { memories: [...space(id).memories, ...learned], name: db.profile.name };
+    const history = conversation.history.filter(
       (t) => !t.personal || (id === 'owner' && learned.length && t.personal === db.learning.contextId)
     );
     let reply;
@@ -297,11 +312,11 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     if (version === epoch && !live) {
       const turn = { user: text, reply, at: Date.now() };
       if (learned.length) turn.personal = db.learning.contextId ??= randomUUID();
-      db.history.push(turn);
-      db.history = db.history.slice(-50);
+      conversation.history.push(turn);
+      conversation.history = conversation.history.slice(-50);
       save();
     }
-    return { reply };
+    return live ? { reply, privateReply: true } : { reply };
   }
   async function handle(id, op, body) {
     check(id && (id === 'owner' || db.phones.some((p) => p.id === id)), 'Pair this device first.');
@@ -309,7 +324,27 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       if (id === 'owner' && learning.checkTime()) save();
       return body.rev === rev ? { same: true } : state(id);
     }
-    if (op === 'ask') return ask(id, body);
+    if (op === 'space') {
+      check(typeof body.solo === 'boolean');
+      if (body.solo) relay.leave(id);
+      db.spaces[id] ??= { history: [], memories: [], session: randomUUID() };
+      db.spaces[id].solo = body.solo;
+      epoch++;
+      save();
+      return state(id);
+    }
+    if (op === 'relay') return relay.command(id, body);
+    if (op === 'ask') return relay.turn(id, body, (linked) => ask(id, body, linked));
+    if (solo(id) && (op === 'clear' || op === 'forget')) {
+      const conversation = space(id);
+      if (op === 'clear') {
+        conversation.history = [];
+        conversation.session = randomUUID();
+      } else conversation.memories = conversation.memories.filter((m) => m.id !== body.id);
+      epoch++;
+      save();
+      return state(id);
+    }
     if (op === 'confirm') {
       const task = pending.get(body.ticket);
       check(task && task.id === id && task.expires > Date.now(), 'That request expired. Ask again.');
@@ -322,7 +357,7 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       return dispatch(id, deviceAction(d, body.state));
     }
     if (op === 'remember') {
-      memorize(body.text);
+      memorize(id, body.text);
       return state(id);
     }
     check(id === 'owner', 'Change this on the host PC.');
@@ -389,13 +424,18 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       const qr = await QRCode.toDataURL(link.href, { errorCorrectionLevel: 'M', scale: 8, margin: 4 });
       return { code: current.code, qr, expires: current.expires };
     }
-    if (op === 'revoke') db.phones = db.phones.filter((p) => p.id !== body.id);
-    else if (op === 'clear') {
+    if (op === 'revoke') {
+      check(db.phones.some((p) => p.id === body.id));
+      relay.revoke(body.id);
+      delete db.spaces[body.id];
+      epoch++;
+      db.phones = db.phones.filter((p) => p.id !== body.id);
+    } else if (op === 'clear') {
       db.history = [];
       if (db.config.provider === 'opencode-go') db.config.session = randomUUID();
       epoch++;
     } else if (op === 'forget') {
-      db.memories = db.memories.filter((m) => m.id !== body.id);
+      space(id).memories = space(id).memories.filter((m) => m.id !== body.id);
       epoch++;
     } else if (op === 'profile') {
       const { name, voice, speed, minutes, games } = body;
@@ -427,6 +467,10 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       const next = settings(body, db.config);
       // Switching providers must not silently forward an earlier conversation.
       if (next.provider !== db.config.provider || next.url !== db.config.url) {
+        for (const item of Object.values(db.spaces)) {
+          item.history = [];
+          item.session = randomUUID();
+        }
         db.history = [];
         epoch++;
       }
@@ -467,6 +511,7 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
   }
   return {
     handle,
+    relay,
     breaks,
     observe: learning.begin,
     endObservation: learning.stop,

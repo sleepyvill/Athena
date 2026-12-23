@@ -27,9 +27,9 @@ def send(**message):
     print(json.dumps(message), flush=True)
 
 
-def jpeg(sample, camera=False):
+def jpeg(sample, camera=False, snapshot=False):
     info = GstVideo.VideoInfo.new_from_caps(sample.get_caps())
-    scale = min(1, (768 if camera else 512) / max(info.width, info.height))
+    scale = min(1, (2560 if snapshot else 768 if camera else 512) / max(info.width, info.height))
     w, h = max(1, int(info.width * scale)), max(1, int(info.height * scale))
     caps = Gst.Caps.from_string(f'video/x-raw,format=RGB,width={w},height={h},pixel-aspect-ratio=1/1')
     rgb = GstVideo.video_convert_sample(sample, caps, 2 * Gst.SECOND)
@@ -37,8 +37,8 @@ def jpeg(sample, camera=False):
     stride = GstVideo.VideoInfo.new_from_caps(rgb.get_caps()).stride[0]
     data = GLib.Bytes.new(buf.extract_dup(0, buf.get_size()))
     pix = GdkPixbuf.Pixbuf.new_from_bytes(data, GdkPixbuf.Colorspace.RGB, False, 8, w, h, stride)
-    ok, frame = pix.save_to_bufferv('jpeg', ['quality'], ['86' if camera else '78'])
-    if ok and len(frame) > 420000:
+    ok, frame = pix.save_to_bufferv('jpeg', ['quality'], ['92' if snapshot else '86' if camera else '78'])
+    if ok and not snapshot and len(frame) > 420000:
         ok, frame = pix.save_to_bufferv('jpeg', ['quality'], ['60'])
     if not ok:
         raise RuntimeError('Frame conversion failed')
@@ -73,9 +73,20 @@ class Sharing:
         box.add(button)
         self.window.show_all()
         GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, self.quit)
-        GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.quit)
+        GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.command)
         GLib.timeout_add(400, self.sample)
         GLib.idle_add(self.begin)
+
+    def command(self, source, flags):
+        if flags & (GLib.IO_HUP | GLib.IO_ERR):
+            return self.quit()
+        line = sys.stdin.readline()
+        if not line:
+            return self.quit()
+        request = json.loads(line)
+        if self.states['screen'] == 'on' and request.get('snapshot'):
+            self.feeds['screen']['shot'] = request['snapshot']
+        return True
 
     def stop(self, *_):
         send(event='stop')
@@ -210,7 +221,8 @@ class Sharing:
             if pipeline.get_bus().pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS):
                 self.state(kind, 'unavailable')
                 continue
-            if now < feed['next']:
+            shot = feed.get('shot')
+            if not shot and now < feed['next']:
                 continue
             frame = pipeline.get_by_name('out').emit('try-pull-sample', 0)
             if frame is None:
@@ -218,6 +230,10 @@ class Sharing:
                     self.state(kind, 'unavailable')
                 continue
             try:
+                if shot:
+                    feed.pop('shot')
+                    send(event='snapshot', key=shot, jpeg=jpeg(frame, snapshot=True))
+                    continue
                 image = jpeg(frame, kind == 'camera')
             except (GLib.Error, ValueError, TypeError, RuntimeError):
                 self.state(kind, 'unavailable')
@@ -236,6 +252,7 @@ def main():
             pipe.set_state(Gst.State.PLAYING)
             sample = pipe.get_by_name('out').emit('try-pull-sample', 3 * Gst.SECOND)
             assert base64.b64decode(jpeg(sample)).startswith(b'\xff\xd8')
+            assert base64.b64decode(jpeg(sample, snapshot=True)).startswith(b'\xff\xd8')
             print('Synthetic video conversion passed')
         finally:
             pipe.set_state(Gst.State.NULL)

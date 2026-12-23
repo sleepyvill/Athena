@@ -2,7 +2,7 @@
 // Keep the real form control, but show its choices as an in-page listbox
 // for mouse users. Touch devices retain their platform picker.
 export function attachChoices(drawer) {
-  let current, list;
+  let current, list, openedAt;
   function dismiss(restore = false) {
     if (!list) return;
     const previous = current;
@@ -16,6 +16,7 @@ export function attachChoices(drawer) {
     if (current === select) return dismiss(true);
     dismiss();
     current = select;
+    openedAt = drawer.scrollTop;
     const menu = document.createElement('select');
     list = menu;
     menu.id = 'choices';
@@ -81,7 +82,10 @@ export function attachChoices(drawer) {
       show(e.target);
     }
   });
-  drawer.addEventListener('scroll', () => dismiss());
+  // A scroll event from focusing the field can arrive after its list opens.
+  drawer.addEventListener('scroll', () => {
+    if (drawer.scrollTop !== openedAt) dismiss();
+  });
   drawer.addEventListener('close', () => dismiss());
   window.addEventListener('resize', () => dismiss());
   return dismiss;

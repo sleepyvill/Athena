@@ -1,4 +1,12 @@
-import { level } from './stage.js';
+import { level as drawLevel } from './stage.js';
+let meter;
+export function onMeter(fn) {
+  meter = fn;
+}
+function level(value = 0, voice = false) {
+  drawLevel(value, voice);
+  if (value > 0) meter?.(Math.min(1, value), voice);
+}
 let context,
   tracks,
   end,

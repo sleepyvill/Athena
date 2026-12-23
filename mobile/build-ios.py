@@ -57,12 +57,14 @@ with tempfile.TemporaryDirectory(dir='.local') as temp:
              '-frames:v','1', app / f'Icon60@{scale}x.png'])
     info = dict(CFBundleDisplayName='Athena',CFBundleName='Athena',CFBundleExecutable='Athena',
                 CFBundleIdentifier='app.athenavoice.companion',CFBundleDevelopmentRegion='en',
-                CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='APPL', CFBundleVersion='3',
-                CFBundleShortVersionString='1.2', LSRequiresIPhoneOS=True, MinimumOSVersion='15.0',
+                CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='APPL', CFBundleVersion='4',
+                CFBundleShortVersionString='1.3', LSRequiresIPhoneOS=True, MinimumOSVersion='15.0',
                 UIDeviceFamily=[1], UIRequiredDeviceCapabilities=['arm64'], UILaunchScreen={},
                 CFBundleSupportedPlatforms=['iPhoneOS'], UIUserInterfaceStyle='Dark',
                 CFBundleIcons={'CFBundlePrimaryIcon':{'CFBundleIconFiles':['Icon60']}},
                 UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait'],
+                NSPhotoLibraryUsageDescription='Choose photos or videos to send to your paired Athena PC.',
+                NSPhotoLibraryAddUsageDescription='Save media you choose from your paired PC.',
                 NSMicrophoneUsageDescription='Speak to Athena and calibrate wake listening on this phone.',
                 NSCameraUsageDescription='Scan the pairing QR code or share your camera with your Athena PC when you choose.',
                 NSLocalNetworkUsageDescription='Connect to the private HTTPS address of your Athena PC.')

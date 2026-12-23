@@ -1,3 +1,4 @@
+import { createConnect } from './connect.js';
 import { attachChoices } from './choices.js';
 import * as audio from './audio.js';
 import { renderPanel } from './panels.js';
@@ -71,8 +72,58 @@ let state,
 let waitingReply;
 let muted = localStorage.muted === 'yes';
 const awareness = monitor(ui);
+let modalOpen = false,
+  remoteActive = false;
+let remoteTimeout;
+const devices = (ui.connect = createConnect({
+  request,
+  open,
+  close,
+  notify,
+  refresh,
+  awareness,
+  submit,
+  state: () => state,
+  reset() {
+    cancel();
+    greet();
+  },
+  modal(active) {
+    modalOpen = active;
+    if (active) {
+      standby.suspend();
+      if (mode === 'listen') cancel();
+    }
+  },
+  mirror(e) {
+    remoteActive = e.mode !== 'idle';
+    clearTimeout(remoteTimeout);
+    remoteTimeout = setTimeout(() => {
+      remoteActive = false;
+    }, 45000);
+    if (remoteActive) standby.suspend();
+    if (ticket || mode !== 'idle' || panel || modalOpen) {
+      if (e.mode === 'reply') notify('Live reply · ' + e.reply.slice(0, 100));
+      return;
+    }
+    if (e.mode === 'listen') say('I’m listening.');
+    if (e.mode === 'idle' && $('#reply').textContent === 'I’m listening.') greet();
+    if (e.mode === 'wait' && e.question) say('One moment…', e.question);
+    if (e.mode === 'reply') {
+      continuous = false;
+      if (e.voice && !muted) present({ reply: e.reply }, ++cycle, e.question);
+      else say(e.reply, e.question);
+    }
+  }
+}));
 const idle = () =>
-  !!state && !panel && mode === 'idle' && !ticket && $('#status').classList.contains('on');
+  !remoteActive &&
+  !modalOpen &&
+  !!state &&
+  !panel &&
+  mode === 'idle' &&
+  !ticket &&
+  $('#status').classList.contains('on');
 const standby = wakeListener({
   request,
   notify,
@@ -196,13 +247,16 @@ export async function request(op, body = {}, signal) {
     method: 'POST',
     signal,
     headers: {
-      'Content-Type': binary ? 'application/octet-stream' : 'application/json',
+      'Content-Type': binary
+        ? body.type?.split(';')[0] || 'application/octet-stream'
+        : 'application/json',
       'X-Athena': '1',
       Authorization: 'Bearer ' + auth
     },
     body: binary ? body : JSON.stringify(body)
   });
   if (r.status === 401) {
+    devices.stop();
     waitingReply = undefined;
     $('#breakStatus').hidden = $('#wakeToggle').hidden = true;
     standby.stop();
@@ -221,6 +275,7 @@ export async function request(op, body = {}, signal) {
     const data = await r.json().catch(() => ({}));
     throw new Error(data.error || 'Could not complete that request.');
   }
+  if (op === 'media') return r.blob();
   return op === 'speak' ? r.arrayBuffer() : r.json();
 }
 function connection(on) {
@@ -242,7 +297,10 @@ function applyState(data) {
   connection(true);
   awareness.sync(data.desktopVision);
   const previous = state;
-  if (!data.same) state = data;
+  if (!data.same) {
+    state = data;
+    devices.start();
+  }
   if (state) {
     $('#wakeToggle').hidden = !state.engines.wake || !state.engines.hearing;
     if (!$('#wakeToggle').hidden && standby.status() === 'off') standby.start();
@@ -292,7 +350,10 @@ function say(text, question = '') {
 function setMode(next, hint, follow = false) {
   $('#endConversation').hidden = !follow;
   $('#followTimer').hidden = true;
-  if (next !== mode) standby.suspend();
+  if (next !== mode) {
+    standby.suspend();
+    devices.stage(next);
+  }
   mode = next;
   $('#hint').textContent = next === 'idle' && !ticket ? idleHint() : hint;
   const mic = $('#mic');
@@ -343,13 +404,13 @@ async function present(data, c, question = '') {
   const reveal = () => {
     if (c === cycle) say(data.reply, question);
   };
-  if (ticket || muted) reveal();
+  if (ticket || muted || data.remoteVoice) reveal();
   if (ticket) {
     continuous = false;
     setMode('idle', 'Needs your permission');
     return;
   }
-  if (!muted) {
+  if (!muted && !data.remoteVoice) {
     waitingReply = reveal;
     setMode('speak', 'Preparing voice…');
     try {
@@ -367,7 +428,14 @@ async function present(data, c, question = '') {
   }
   if (c !== cycle) return;
   waitingReply = undefined;
-  if (!continuous || document.hidden || panel || localStorage.handsfree === 'no') {
+  if (
+    data.remoteVoice ||
+    !continuous ||
+    document.hidden ||
+    panel ||
+    modalOpen ||
+    localStorage.handsfree === 'no'
+  ) {
     continuous = false;
     setMode('idle', idleHint());
     return;
@@ -391,6 +459,12 @@ async function submit(op, body, question = '') {
     const response = await request(op, body);
     if (c === cycle) {
       refresh().catch(() => {});
+      if (response.screenPicker) {
+        cancel();
+        say(response.reply, question);
+        open('connect');
+        return;
+      }
       await present(response, c, question);
     }
   } catch (e) {
@@ -564,7 +638,7 @@ for (const source of ['camera', 'screen'])
     else open(source);
   };
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !panel && !ticket) {
+  if (e.key === 'Escape' && !panel && !ticket && !modalOpen) {
     cancel();
     greet();
   }
@@ -628,4 +702,6 @@ function resumeConnection() {
   if (!panel || state) refresh().catch(() => connection(false));
 }
 window.addEventListener('online', resumeConnection);
+window.addEventListener('pagehide', () => devices.stop());
+window.addEventListener('pageshow', () => devices.start());
 setInterval(resumeConnection, 5500);

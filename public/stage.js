@@ -31,7 +31,12 @@ let frame,
   blinkTimer,
   dirty = true;
 const paused = () => document.hidden || drawer.open;
-const active = () => speaking || volume > 0;
+let remoteVolume = 0;
+export function remoteLevel(value) {
+  remoteVolume = value;
+  if (!reduced.matches) schedule();
+}
+const active = () => speaking || volume > 0 || remoteVolume > 0;
 export function level(value = 0, voice = false) {
   const wasActive = active();
   volume = Math.min(1, value);
@@ -185,7 +190,7 @@ function drawWave(t) {
       lines.strokeStyle = glow;
     }
   }
-  const amp = r * (0.19 + 0.22 * volume);
+  const amp = r * (0.19 + 0.22 * Math.max(volume, remoteVolume));
   if (gpu) return gpu.draw(t, amp);
   lines.clearRect(0, 0, width, bandHeight);
   const a = amp * Math.cos(t),

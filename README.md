@@ -158,6 +158,17 @@ ATHENA_BIND=192.0.2.42
 3. Conversation, notes and profile changes sync while connected. A paired phone can use the selected chat provider, including paid calls. It can only operate devices explicitly marked **Share with phones**. Desktop controls, credentials, model selection and permission changes stay on the host.
 4. Select **Revoke** beside a phone to block further requests. If the private interface or certificate is unavailable the host continues in desktop-only mode.
 
+### Connect a conversation or send media
+
+After pairing, refresh Athena on the PC and reopen it on the phone. Tap the **paperclip** beside the message field or go to **Devices → Connect & send media**. Keep the PC running and both apps open for live sessions and screenshot requests. Use a single Athena tab on each device so prompts go to the screen you expect.
+
+- **PC screenshots** — On the phone, say or type “Can you take a screenshot of my PC and display it here on my phone?” or tap **Screenshot**. Approve on the PC within 90 seconds. Choose a window or screen if one isn't already shared. The image opens on the phone. On the PC, **Send screen** sends a single image directly. For repeat requests, select the phone and choose **Allow for 10 minutes**. Use **Stop screenshot access** to end that permission early.
+- **Files and voice notes** — Select a recipient on the PC, then choose **Media** on either device. Use **Record voice note** to record up to one minute, stop, preview and send or discard. Open **Recent transfers** to view or play an item. Preview, download and sharing options depend on the device and codec. Android users need companion 1.3 or newer to pick files.
+- **Live sessions** — In shared chat, choose **Invite to live session**. Accept on the other device within a minute. Type or use the mic on either end. Both screens show the exchange and react to speech. Athena speaks on the accepting device by default. Change **Play Athena’s voice on** in Connect and enable sound on that device. The live badge opens the controls to end the session. Live mode shares prompts and regular replies with the other participant. Saved shared chat history and notes remain accessible to other paired devices.
+- **Independent chat** — End the live session, then choose **Use independent chat** on the device that needs separate history and saved notes. Choose **Return to shared chat** to switch back. The model, profile and PC host are still shared. Independent conversations are stored on the PC. Revoking a phone deletes its independent conversation and notes. Changing providers clears all chat histories.
+
+The PC holds transfers in memory for up to ten minutes, with a limit of 32 MB per item, 32 items and 128 MB in total. Older files can expire early. Transfers go directly through the PC without being submitted to a chat model. Only the sender and recipient have access through Connect. Removing a transfer clears it from both inboxes. Copies saved elsewhere remain.
+
 ## Lights, boards and other hardware
 
 Open **Devices → Add device**, choose a connection and supply a unique spoken name. Check with a low-risk test lamp. Hardware must expose a supported control path.
@@ -193,6 +204,7 @@ npm run test:voice
 npx playwright install chromium --only-shell
 npm run test:browser
 npm run test:mobile
+node scripts/check-connect.js
 npm run test:wake
 npm run test:wake -- --calibration
 npm run test:wake -- --calibration --noise
@@ -201,7 +213,7 @@ npm run test:wake -- --conversation
 npm run test:wake -- --timeout
 ```
 
-The mobile test uses OpenSSL, FFmpeg and Python 3. It decodes a generated QR, tests one-time pairing and reconnects over a temporary HTTPS connection. Use `TEST_BROWSER=webkit npm run test:mobile` with Playwright WebKit for an additional check.
+The mobile test uses OpenSSL, FFmpeg and Python 3. It decodes a generated QR, tests one-time pairing and reconnects over a temporary HTTPS connection. Use `TEST_BROWSER=webkit npm run test:mobile` with Playwright WebKit for an additional check. The Connect test uses two browser contexts, a synthetic screen and FFmpeg media fixtures. Its default Chromium run also checks voice notes and both playback routes.
 
 The wake test uses a synthetic microphone, local keyword recognition and local speech models. It checks both wake styles, a delayed voice response and microphone release. For Firefox coverage, run `npx playwright install firefox` and `TEST_BROWSER=firefox npm run test:browser`. Use the same environment variable for the wake test. The Linux desktop test `python3 test/desktop_fixture.py` uses GTK Broadway, a private D-Bus session, simulated permission responses and GStreamer test video. It requires `broadwayd`, `dbus-run-session` and `videotestsrc`.
 

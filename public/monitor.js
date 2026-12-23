@@ -174,5 +174,39 @@ export function monitor({ $, request, notify, icon }) {
     };
     sample();
   }
-  return { start, stop, active: (kind) => sessions.has(kind), sync, always, desktop: () => desktop };
+  async function snapshot(allowPicker, selected) {
+    const active = selected || sessions.get('screen')?.stream;
+    if (!active && (!allowPicker || !navigator.mediaDevices?.getDisplayMedia))
+      throw new Error('Share a screen on the PC first.');
+    const stream =
+      active || (await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }));
+    const video = document.createElement('video');
+    try {
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      await video.play();
+      const canvas = document.createElement('canvas');
+      const ratio = Math.min(1, 2560 / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = video.videoWidth * ratio;
+      canvas.height = video.videoHeight * ratio;
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      const image = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+      if (!image || !stream.active) throw new Error('Screen sharing stopped.');
+      return image;
+    } finally {
+      video.srcObject = null;
+      if (!active) stream.getTracks().forEach((t) => t.stop());
+    }
+  }
+  return {
+    snapshot,
+    screenStream: () => sessions.get('screen')?.stream,
+    start,
+    stop,
+    active: (kind) => sessions.has(kind),
+    sync,
+    always,
+    desktop: () => desktop
+  };
 }
