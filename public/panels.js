@@ -1,3 +1,5 @@
+import { shortcuts } from './shortcuts.js';
+import { conversation, reader } from './conversation.js';
 import { personalPanel } from './insights.js';
 import { setMotion } from './stage.js';
 const escape = (s) =>
@@ -34,6 +36,8 @@ const field = (label, name, value = '', type = 'text', attrs = 'required') =>
 const check = (label, id, on) =>
   '<label><input type="checkbox" id="' + id + '" ' + (on ? 'checked' : '') + '>' + label + '</label>';
 const titles = {
+  quick: 'Quick controls',
+  reader: 'Reply',
   settings: 'Settings',
   calibration: 'Voice calibration',
   history: 'Conversation',
@@ -90,6 +94,10 @@ export function renderPanel(name, s, ui) {
     form('#login', async (body) => login(phone ? (await request('pair', body)).key : body.code.trim()));
     return;
   }
+  const tools = { ...ui, html, escape, click, save };
+  if (name === 'quick') return shortcuts(s, tools);
+  if (name === 'reader') return reader(ui.turn, tools);
+  if (name === 'history') return conversation(s, tools);
   const p = s.profile;
   const personal = () => personalPanel(name, s, { ...ui, html, save, click, form, escape });
   if (name === 'learning' || name === 'insights') {
@@ -535,38 +543,6 @@ export function renderPanel(name, s, ui) {
     form('#note', (b) => save('remember', b, 'memory'));
     for (const button of target.querySelectorAll('[data-forget]'))
       button.onclick = run(() => save('forget', { id: button.dataset.forget }, 'memory'));
-  } else if (name === 'history') {
-    html(`<p>${s.solo ? 'Independent chat · last 50 turns on this device.' : 'Your last 50 conversation turns sync across paired devices.'} Hardware commands stay out of chat history.</p>
-      ${s.history.length && (s.owner || s.solo) ? wide('clear', 'Clear history', false) : ''}
-      ${
-        s.history.length
-          ? s.history
-              .slice()
-              .reverse()
-              .map(
-                (t) =>
-                  '<article><small>' +
-                  escape(new Date(t.at).toLocaleString()) +
-                  '</small><p><strong>You</strong> · ' +
-                  escape(t.user) +
-                  '</p><p><strong>Athena</strong> · ' +
-                  escape(t.reply) +
-                  '</p></article>'
-              )
-              .join('')
-          : '<p>No conversations yet.</p>'
-      }`);
-    if ($('#clear'))
-      click('#clear', () => {
-        if (
-          confirm(
-            s.solo
-              ? 'Clear this independent conversation?'
-              : 'Clear the conversation on all paired devices?'
-          )
-        )
-          return save('clear', {}, 'history');
-      });
   } else if (name === 'devices') {
     const modes = (id, v) =>
       '<select aria-label="Access" data-access="' +

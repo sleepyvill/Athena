@@ -43,7 +43,7 @@ assets.set(
   )
 );
 const icons =
-  'paperclip image radio mic audio-lines keyboard arrow-up x settings history brain monitor tablet-smartphone volume-2 volume-x square plus play pause trash-2 check eye eye-off camera screen-share gamepad-2 circle-help chevron-down chevron-right cpu laptop lightbulb headphones mouse folder lock smartphone link power save refresh-cw book-open clock-3 computer sparkles timer shield-check minimize-2 maximize-2 circle-stop unplug plug pencil-line send-horizontal messages-square menu bot wifi cloud'.split(
+  'chevron-left sliders-horizontal search copy expand arrow-up-right paperclip image radio mic audio-lines keyboard arrow-up x settings history brain monitor tablet-smartphone volume-2 volume-x square plus play pause trash-2 check eye eye-off camera screen-share gamepad-2 circle-help chevron-down chevron-right cpu laptop lightbulb headphones mouse folder lock smartphone link power save refresh-cw book-open clock-3 computer sparkles timer shield-check minimize-2 maximize-2 circle-stop unplug plug pencil-line send-horizontal messages-square menu bot wifi cloud'.split(
     ' '
   );
 function sprite() {

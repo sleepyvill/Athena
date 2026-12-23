@@ -14,6 +14,14 @@ On a new PC, follow [installation](#installing-on-another-computer) first. Then 
 4. Select the model name at the bottom left to switch providers. Use **Memory** for facts to keep, **History** for the conversation, and **Devices** for permissions and integrations.
 5. Use **Settings → Screen & camera** to share either view or both. On supported Linux PCs, **Keep screen & camera on** continues after the tab closes. The host remains available to paired clients until **Settings → Quit Athena on this PC**, Ctrl+C in a terminal launch, or logout. There is no boot or login service.
 
+### Quick controls and conversation
+
+Tap the sliders beside **Athena** or press **Ctrl K** or **⌘ K** from the home screen. Toggle voice, follow-ups or the wake word on this device. Search for a control with words like “QR”, “calibration” or “breaks”. Use the arrow keys and Enter to open a result. **Back** or Escape returns to the previous panel. Escape clears a focused search first.
+
+- **Write** — Shift Enter adds a line. Enter sends. Tap **Edit question** or press the up arrow in an empty message field to revise the last question before sending again. An existing draft stays in place.
+- **Read** — Open **Read** for the full reply or **Copy** for the original text. In **History**, search across both your questions and Athena’s replies. Select an exchange to open it. Search runs on this device.
+- **Reconnect** — An amber status button lets you retry a lost connection. Unsent shared and independent drafts stay separate in this tab until you reload, close it or lock Athena. Athena never automatically resends a message. If the connection drops during a request, check what happened before repeating a device command.
+
 ### Calibrate your voice
 
 If your greeting is misheard, go to **Settings → Calibrate my voice → Start calibration**. Leave your usual background sounds on and pause for about 1.2 seconds while Athena learns the room noise. Say “Hey Athena” once at each of the three prompts. Pause between repetitions. Then select **Enable “Hey Athena”** or **Done**. Say the greeting by itself and wait for the listening cue before asking your question.
@@ -205,6 +213,7 @@ npx playwright install chromium --only-shell
 npm run test:browser
 npm run test:mobile
 node scripts/check-connect.js
+node scripts/check-experience.js
 npm run test:wake
 npm run test:wake -- --calibration
 npm run test:wake -- --calibration --noise

@@ -24,7 +24,15 @@
     <div id="motion" aria-hidden="true"><canvas id="wave"></canvas></div>
     <header>
       <div class="brand"><img src="/mark.svg" alt="" />Athena</div>
-      <div id="status"><i></i><span>Connecting</span></div>
+      <button
+        id="status"
+        aria-label="Quick controls"
+        aria-keyshortcuts="Control+k Meta+k"
+        aria-haspopup="dialog"
+      >
+        <i></i><span>Connecting</span
+        ><svg aria-hidden="true"><use href="/icons.svg#sliders-horizontal" /></svg>
+      </button>
       <button id="breakStatus" hidden aria-label="Automatic breaks">
         <svg><use href="/icons.svg#timer"></use></svg><span></span>
       </button>
@@ -86,6 +94,17 @@
       <section id="dialogue" aria-live="polite">
         <div id="question" hidden></div>
         <h1 id="reply">Hello, I’m Athena.</h1>
+        <div id="replyActions" hidden>
+          <button id="readReply">
+            <svg><use href="/icons.svg#expand" /></svg>Read
+          </button>
+          <button id="copyReply">
+            <svg><use href="/icons.svg#copy" /></svg>Copy
+          </button>
+          <button id="editPrompt">
+            <svg><use href="/icons.svg#pencil-line" /></svg>Edit question
+          </button>
+        </div>
         <div id="voiceHint">
           <div id="hint">Tap the mic to talk</div>
           <button id="endConversation" hidden title="End conversation and return to standby">
@@ -122,13 +141,15 @@
         >
           <svg><use href="/icons.svg#paperclip" /></svg>
         </button>
-        <input
-          autocomplete="off"
+        <textarea
+          rows="1"
           maxlength="1500"
+          autocomplete="off"
           placeholder="Message Athena…"
           aria-label="Message Athena"
           id="message"
-        />
+          enterkeyhint="send"
+        ></textarea>
         <button id="send" aria-label="Send message" disabled>
           <svg><use href="/icons.svg#arrow-up" /></svg>
         </button>
@@ -147,8 +168,11 @@
       <div class="monitorBar"><strong id="live"></strong><button id="stopWatch">Stop</button></div>
       <div id="feeds"></div>
     </div>
-    <dialog id="drawer">
+    <dialog id="drawer" aria-labelledby="title">
       <div class="bar">
+        <button id="back" aria-label="Back" hidden>
+          <svg aria-hidden="true"><use href="/icons.svg#chevron-left" /></svg>
+        </button>
         <h2 id="title"></h2>
         <button id="close" aria-label="Close">
           <svg><use href="/icons.svg#x" /></svg>

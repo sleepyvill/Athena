@@ -18,6 +18,10 @@ const ui = {
   preview,
   toggleWake,
   followSeconds,
+  muted: () => muted,
+  copy: copyText,
+  edit: editQuestion,
+  readTurn,
   calibrated: () => !!voiceProfile(),
   calibrate: (signal, show) =>
     calibrate(signal, standby.stream(), show).then((saved) => {
@@ -69,7 +73,46 @@ let state,
   cycle = 0,
   noticeTimeout,
   continuous = false;
-let waitingReply;
+const trail = [];
+const drafts = ['', ''];
+let sendingDraft;
+let waitingReply, turn, updateQuick;
+const message = $('#message');
+function fitMessage() {
+  message.style.height = 'auto';
+  message.style.height = Math.min(message.scrollHeight, 108) + 'px';
+}
+function draft(text) {
+  message.value = text;
+  message.dispatchEvent(new Event('input'));
+}
+function editQuestion(text) {
+  if (ticket) return notify('Answer the permission request first.');
+  if (message.value.trim() && message.value !== text)
+    return notify('Finish or clear your current draft first.');
+  if (panel) close();
+  if (mode !== 'idle') cancel();
+  draft(text);
+  message.focus();
+  message.setSelectionRange(text.length, text.length);
+}
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    notify('Reply copied');
+  } catch {
+    notify('Clipboard unavailable. Select the reply text to copy it.');
+  }
+}
+function readTurn(value) {
+  turn = value;
+  open('reader');
+}
+$('#editPrompt').onclick = () => editQuestion($('#question').textContent);
+$('#copyReply').onclick = () => copyText($('#reply').textContent);
+$('#readReply').onclick = () =>
+  readTurn({ user: $('#question').textContent, reply: $('#reply').textContent });
+
 let muted = localStorage.muted === 'yes';
 const awareness = monitor(ui);
 let modalOpen = false,
@@ -112,7 +155,7 @@ const devices = (ui.connect = createConnect({
     if (e.mode === 'reply') {
       continuous = false;
       if (e.voice && !muted) present({ reply: e.reply }, ++cycle, e.question);
-      else say(e.reply, e.question);
+      else say(e.reply, e.question, true);
     }
   }
 }));
@@ -131,6 +174,7 @@ const standby = wakeListener({
   render(status) {
     const button = $('#wakeToggle');
     button.dataset.state = status;
+    updateQuick?.();
     button.setAttribute('aria-pressed', String(status === 'on'));
     const name = {
       on: '“Hey Athena” on',
@@ -262,12 +306,20 @@ export async function request(op, body = {}, signal) {
     standby.stop();
     const { phone } = await r.json();
     state = null;
+    trail.length = 0;
+    turn = null;
+    ticket = null;
+    $('#approve').hidden = true;
+    drafts.fill('');
+    draft('');
+    greet();
     continuous = false;
     cancel();
     awareness.stop();
     awareness.sync();
     $('#status').classList.remove('on');
     $('#status span').textContent = 'Locked';
+    $('#status').setAttribute('aria-label', 'Locked');
     open(phone ? 'pair' : 'unlock');
     throw new Error('Connect to Athena first.');
   }
@@ -279,8 +331,12 @@ export async function request(op, body = {}, signal) {
   return op === 'speak' ? r.arrayBuffer() : r.json();
 }
 function connection(on) {
-  if (!on && state) {
-    panelController.abort();
+  const wasOnline = $('#status').classList.contains('on');
+  if (!on && state && wasOnline) {
+    if (panel) close();
+    devices.stop();
+    if (sendingDraft && !message.value) draft(sendingDraft);
+    if (mode === 'wait') say('Connection lost. Check your history before resending.');
     $('#breakStatus').hidden = $('#wakeToggle').hidden = true;
     standby.stop();
     cancel();
@@ -288,7 +344,19 @@ function connection(on) {
   }
   $('#status').classList.toggle('on', on);
   $('#status span').textContent = on ? 'Online' : 'Offline';
-  $('#status').title = on ? 'Connected to your PC' : 'Start Athena on your PC';
+  $('#status').title = on ? 'Quick controls · Ctrl / ⌘ K' : 'Retry connection';
+  $('#status').setAttribute('aria-label', on ? 'Online · Quick controls' : 'Offline · Retry connection');
+  $('#status').classList.toggle('offline', !on);
+  if (!on) {
+    $('#hint').textContent = 'Offline · Tap the status light to retry';
+    $('#send').disabled = true;
+    $('#mic').disabled = true;
+  } else if (!wasOnline) {
+    $('#send').disabled = !message.value.trim() || !!ticket;
+    $('#mic').disabled = !!ticket;
+    if (mode === 'idle' && !ticket) $('#hint').textContent = idleHint();
+    if (state) devices.start();
+  }
 }
 async function refresh(force = false) {
   applyState(await request('state', { rev: force ? null : state?.rev }));
@@ -308,6 +376,16 @@ function applyState(data) {
   }
   if (data.same) return;
   const old = previous;
+  if (old && old.solo !== state.solo) {
+    if (panel === 'reader' || panel === 'history') close();
+    ticket = null;
+    $('#approve').hidden = true;
+    cancel();
+    // Keep each draft in this tab and out of the other conversation.
+    drafts[Number(old.solo)] = message.value;
+    draft(drafts[Number(state.solo)]);
+    greet();
+  }
   localStorage.athenaKey = auth;
   const learning = state.learning;
   $('#insights').hidden = !state.owner;
@@ -323,7 +401,7 @@ function applyState(data) {
   if (!old || (mode === 'idle' && !ticket && old.profile.name !== state.profile.name)) greet();
   if (
     (panel === 'sync' && old?.phones?.length !== state.phones?.length) ||
-    panel === 'history' ||
+    (panel === 'history' && JSON.stringify(old?.history) !== JSON.stringify(state.history)) ||
     panel === 'insights' ||
     (panel === 'memory' &&
       !$('#drawer input:focus') &&
@@ -339,8 +417,12 @@ function greet() {
   $('#reply').textContent = greeting + (state?.profile.name ? ', ' + state.profile.name : '') + '.';
   $('#hint').textContent = idleHint();
   $('#question').hidden = true;
+  $('#question').textContent = '';
+  $('#replyActions').hidden = true;
 }
-function say(text, question = '') {
+function say(text, question = '', complete = false) {
+  $('#replyActions').hidden = !complete;
+  $('#editPrompt').hidden = !question;
   $('#dialogue').classList.add('talking');
   $('#reply').textContent = text;
   $('#reply').scrollTop = 0;
@@ -362,10 +444,11 @@ function setMode(next, hint, follow = false) {
   mic.innerHTML = icon(idle ? 'mic' : mode === 'listen' ? 'audio-lines' : 'square');
   mic.title = idle ? 'Start talking' : mode === 'listen' ? 'Finish speaking' : 'Stop';
   mic.setAttribute('aria-label', mic.title);
-  mic.disabled = Boolean(ticket);
-  $('#send').disabled = !$('#message').value.trim() || !!ticket;
+  mic.disabled = Boolean(ticket) || !$('#status').classList.contains('on');
+  $('#send').disabled = !message.value.trim() || !!ticket || !$('#status').classList.contains('on');
 }
 function cancel() {
+  sendingDraft = undefined;
   waitingReply?.();
   waitingReply = undefined;
   cycle++;
@@ -402,7 +485,7 @@ async function present(data, c, question = '') {
   ticket = data.approval ? data.ticket : null;
   $('#approve').hidden = !ticket;
   const reveal = () => {
-    if (c === cycle) say(data.reply, question);
+    if (c === cycle) say(data.reply, question, !ticket);
   };
   if (ticket || muted || data.remoteVoice) reveal();
   if (ticket) {
@@ -447,17 +530,20 @@ async function present(data, c, question = '') {
   if (!continuous || document.hidden || panel) return cancel();
   startListening(false, true);
 }
-async function submit(op, body, question = '') {
+async function submit(op, body, question = '', typed = false) {
   if (!state || ticket) return;
+  if (!$('#status').classList.contains('on')) return notify('Reconnect to your PC before sending.');
   waitingReply = undefined;
   audio.wake();
   audio.silence();
   const c = ++cycle;
+  sendingDraft = typed ? question : undefined;
   say('One moment…', question);
   setMode('wait', 'Thinking · Tap to stop');
   try {
     const response = await request(op, body);
     if (c === cycle) {
+      sendingDraft = undefined;
       refresh().catch(() => {});
       if (response.screenPicker) {
         cancel();
@@ -470,12 +556,17 @@ async function submit(op, body, question = '') {
   } catch (e) {
     if (c === cycle) {
       cancel();
-      say(e.message, question);
+      if (typed && !message.value) draft(question);
+      say(
+        e instanceof TypeError ? 'Connection lost. Check your history before resending.' : e.message,
+        question
+      );
+      if (op === 'ask' && question) $('#replyActions').hidden = $('#editPrompt').hidden = false;
     }
   }
 }
 async function startListening(fromWake = false, follow = false) {
-  if (!state || ticket) return;
+  if (!state || ticket || !$('#status').classList.contains('on')) return;
   audio.wake();
   const c = ++cycle;
   setMode('wait', 'Opening microphone…', follow);
@@ -532,8 +623,48 @@ async function startListening(fromWake = false, follow = false) {
     }
   }
 }
-function open(name) {
+function panelPosition() {
+  const field = $('#findTurn') || $('#findControl');
+  const current = document.activeElement;
+  const index = [...$('#panel').querySelectorAll('button')].indexOf(current);
+  return {
+    name: panel,
+    scroll: $('#drawer').scrollTop,
+    query: field?.value,
+    // Preserve only the editable profile values. Never retain API key or pairing fields.
+    profile:
+      panel === 'settings' && $('#preferences')
+        ? Array.from($('#preferences').elements)
+            .filter((el) => el.id && el.matches('select,input'))
+            .map((el) => [
+              el.id,
+              el.type === 'checkbox' ? 'checked' : 'value',
+              el.type === 'checkbox' ? el.checked : el.value
+            ])
+        : undefined,
+    focus: field && field === current ? 'search' : index
+  };
+}
+function goBack() {
+  const last = trail.pop();
+  if (last) open(last.name, last);
+  else close();
+}
+function open(name, restore) {
   if (!state && !['pair', 'unlock'].includes(name)) return;
+  if (state && !$('#status').classList.contains('on')) return retry();
+  const wasOpen = $('#drawer').open;
+  if (!state || !wasOpen || ['pair', 'unlock'].includes(panel)) trail.length = 0;
+  else if (!restore) {
+    if (name === panel) {
+      if (name === 'history') restore = panelPosition();
+    } else {
+      const prior = trail.findIndex((pos) => pos.name === name);
+      if (prior >= 0) restore = trail.splice(prior)[0];
+      else trail.push(panelPosition());
+    }
+  }
+  if (name !== 'reader') turn = null;
   $('#notice').hidden = true;
   panelController.abort();
   panelController = new AbortController();
@@ -541,11 +672,15 @@ function open(name) {
   standby.suspend();
   continuous = false;
   dismissChoices();
-  if (panel !== name) $('#drawer').scrollTop = 0;
+  const changed = panel !== name;
   panel = name;
   $('#close').hidden = !state;
-  renderPanel(name, state, {
+  $('#back').hidden = !trail.length;
+  $('#drawer').dataset.page = name;
+  updateQuick = undefined;
+  const rendered = renderPanel(name, state, {
     ...ui,
+    turn,
     awareness,
     login: async (key) => {
       auth = key;
@@ -553,10 +688,29 @@ function open(name) {
       close();
     }
   });
-  if (!$('#drawer').open) {
-    $('#drawer').showModal();
-    $('#drawer').scrollTop = 0;
+  if (name === 'quick') updateQuick = rendered;
+  if (name === 'settings' && restore?.profile) {
+    for (const [id, key, value] of restore.profile) {
+      const el = document.getElementById(id);
+      if (el) el[key] = value;
+    }
   }
+  if (!wasOpen) $('#drawer').showModal();
+  const field = $('#findTurn') || $('#findControl');
+  if (field && restore?.query) {
+    field.value = restore.query;
+    field.dispatchEvent(new Event('input'));
+  }
+  const focus =
+    restore?.focus === 'search' ? field : $('#panel').querySelectorAll('button')[restore?.focus];
+  if (focus) focus.focus({ preventScroll: true });
+  else if (name === 'quick' && matchMedia('(pointer:fine)').matches)
+    field.focus({ preventScroll: true });
+  else if (changed && wasOpen)
+    $('#back').hidden
+      ? $('#close').focus({ preventScroll: true })
+      : $('#back').focus({ preventScroll: true });
+  if (changed || restore) $('#drawer').scrollTop = restore?.scroll || 0;
 }
 function close() {
   panelController.abort();
@@ -565,6 +719,9 @@ function close() {
   dismissChoices();
   $('#drawer').close();
   panel = null;
+  trail.length = 0;
+  turn = null;
+  updateQuick = undefined;
   document.body.append($('#notice'));
   $('#panel').replaceChildren();
 }
@@ -587,19 +744,57 @@ $('#mic').onclick = () => {
   continuous = localStorage.handsfree !== 'no' && !document.hidden;
   startListening();
 };
-$('#message').oninput = () => {
+message.oninput = () => {
+  fitMessage();
   if (!$('#endConversation').hidden) cancel();
   continuous = false;
-  $('#send').disabled = !$('#message').value.trim() || !!ticket;
+  $('#send').disabled = !message.value.trim() || !!ticket || !$('#status').classList.contains('on');
 };
 $('#composer').onsubmit = (e) => {
   e.preventDefault();
   const text = $('#message').value.trim();
-  if (!text || ticket) return;
-  $('#message').value = '';
+  if (!text || ticket || !state || !$('#status').classList.contains('on')) return;
+  draft('');
   continuous = false;
-  submit('ask', { text }, text);
+  submit('ask', { text }, text, true);
 };
+message.onkeydown = (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (!e.repeat) $('#send').click();
+  } else if (
+    e.key === 'ArrowUp' &&
+    !message.value &&
+    !$('#editPrompt').hidden &&
+    !$('#replyActions').hidden
+  ) {
+    e.preventDefault();
+    editQuestion($('#question').textContent);
+  }
+};
+window.addEventListener('resize', () => {
+  if (message.value) fitMessage();
+});
+async function retry() {
+  const button = $('#status');
+  if (button.disabled) return;
+  button.disabled = true;
+  $('#status span').textContent = 'Connecting';
+  try {
+    await refresh(true);
+    notify('Connected to your PC');
+  } catch {
+    if (!panel) {
+      connection(false);
+      notify('Open Athena on your PC and check the network.');
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+$('#status').onclick = () => (state && $('#status').classList.contains('on') ? open('quick') : retry());
+$('#back').onclick = goBack;
 for (const allow of [true, false])
   $(allow ? '#allow' : '#deny').onclick = () => {
     const id = ticket;
@@ -610,7 +805,7 @@ for (const allow of [true, false])
 for (const el of document.querySelectorAll('[data-panel]')) el.onclick = () => open(el.dataset.panel);
 $('#drawer').oncancel = (e) => {
   e.preventDefault();
-  close();
+  goBack();
 };
 // A native select or keyboard activation may report (0, 0). Only a pointer
 // gesture that actually started on the modal backdrop can dismiss the drawer.
@@ -638,6 +833,20 @@ for (const source of ['camera', 'screen'])
     else open(source);
   };
 document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.isComposing) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !e.altKey && state && !modalOpen) {
+    e.preventDefault();
+    if (!panel) $('#status').click();
+    else if (panel === 'quick') close();
+    else if (panel === 'history') $('#findTurn').focus();
+    return;
+  }
+  if (e.key === 'Escape' && panel && e.target.matches('input[type=search]') && e.target.value) {
+    e.preventDefault();
+    e.target.value = '';
+    e.target.dispatchEvent(new Event('input'));
+    return;
+  }
   if (e.key === 'Escape' && !panel && !ticket && !modalOpen) {
     cancel();
     greet();

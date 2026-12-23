@@ -1565,3 +1565,529 @@ body[data-remote='speak'] #character #mouth {
   font-size: 12px;
   text-align: center;
 }
+
+/* Quick controls and panel navigation */
+#status {
+  min-height: 34px;
+  border-color: #e2d8ff30;
+  background: #201d3699;
+}
+#status svg {
+  width: 16px;
+  height: 16px;
+  color: #e1d5ff;
+}
+#status:hover,
+#status:focus-visible {
+  background: #46386588;
+  border-color: #ceafff77;
+}
+#status.offline {
+  color: #ffcca7;
+  border-color: #e3966966;
+}
+#drawer {
+  overscroll-behavior: contain;
+  scroll-padding-top: calc(94px + env(safe-area-inset-top));
+}
+#drawer .bar {
+  gap: 6px;
+  padding-inline: 22px 16px;
+}
+#drawer #title {
+  margin-right: auto;
+  line-height: 1.12;
+  min-width: 0;
+}
+#drawer .bar button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  flex: none;
+}
+#back {
+  margin-left: -12px;
+}
+#drawer #panel {
+  padding-bottom: calc(40px + env(safe-area-inset-bottom));
+}
+#panel .searchField {
+  display: flex;
+  align-items: center;
+  position: relative;
+  color: var(--soft);
+}
+#panel .searchField svg {
+  position: absolute;
+  left: 15px;
+  pointer-events: none;
+}
+#panel .searchField input[type='search'] {
+  padding: 12px 14px 12px 43px;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: #09091c99;
+  border-radius: 16px;
+}
+#panel input[type='search']::placeholder {
+  color: #ada5c5;
+}
+#panel input[type='search']:focus {
+  outline: 0;
+  border-color: #c6afffb0;
+  box-shadow: 0 0 0 3px #ceadff12;
+}
+#quickTiles {
+  margin: 18px 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 10px;
+}
+#panel #quickTiles button {
+  flex-direction: column;
+  gap: 2px;
+  align-items: start;
+  min-width: 0;
+  text-align: left;
+  padding: 14px 12px;
+  border-radius: 19px;
+  background: #c8bbff0a;
+  font-size: 13px;
+}
+#panel #quickTiles button[aria-pressed='true'] {
+  background: linear-gradient(135deg, #decdff, #bba0ff);
+  color: #221545;
+  border-color: #f5e8ff80;
+}
+#panel #quickTiles svg {
+  width: 23px;
+  height: 23px;
+  margin-bottom: 8px;
+}
+#panel #quickTiles small {
+  margin: 0;
+  color: inherit;
+  font-size: 12px;
+  opacity: 0.8;
+}
+#quickRows {
+  margin-top: 16px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: #cbbcff09;
+}
+#quickRows:not(:has(button:not([hidden]))) {
+  display: none;
+}
+#panel #quickRows button {
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  min-height: 56px;
+  justify-content: start;
+  text-align: left;
+  gap: 11px;
+  padding: 9px 12px;
+  position: relative;
+  scroll-margin: 6px;
+}
+#quickRows button:not([hidden]) ~ button:before {
+  content: '';
+  position: absolute;
+  inset: 0 14px auto 56px;
+  height: 1px;
+  background: #ded5ff16;
+}
+#quickRows button span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #a97dff26;
+  color: #dcbfff;
+}
+#quickRows button:nth-child(3n + 2) span {
+  color: #95e7e0;
+  background: #58d4c61a;
+}
+#quickRows button:nth-child(3n) span {
+  color: #ffc6ab;
+  background: #f59d771a;
+}
+#panel #quickRows small {
+  margin: 0 0 0 auto;
+  text-align: right;
+  min-width: 0;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+#quickRows strong {
+  flex: none;
+  font-weight: 650;
+}
+#panel #quickRows button > svg {
+  width: 15px;
+  color: #a099ba;
+}
+#panel .shortcutTip {
+  text-align: center;
+  font-size: 12px;
+  margin-top: 20px;
+}
+kbd {
+  font: inherit;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: #ffffff08;
+}
+@media (pointer: coarse) {
+  .shortcutTip {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  #status {
+    position: relative;
+    width: 44px;
+    min-height: 42px;
+    flex: none;
+  }
+  #status i {
+    position: absolute;
+    top: 2px;
+    right: 1px;
+    width: 8px;
+    height: 8px;
+  }
+  #status svg {
+    width: 19px;
+    height: 19px;
+  }
+  #drawer #title {
+    font-size: 31px;
+  }
+  #drawer .bar {
+    padding-block: calc(14px + env(safe-area-inset-top)) 12px;
+  }
+  #drawer #panel {
+    padding-inline: 18px;
+    padding-top: 17px;
+  }
+  #panel #quickTiles button {
+    padding: 12px 10px;
+  }
+  #panel #quickRows button {
+    gap: 8px;
+  }
+  #panel select {
+    font-size: 16px;
+  }
+  nav button,
+  nav button:nth-last-child(-n + 2) {
+    min-height: 44px;
+    min-width: 42px;
+  }
+}
+@media (max-width: 375px) {
+  header {
+    gap: 5px;
+    padding-inline: 9px;
+  }
+  .brand {
+    font-size: 26px;
+  }
+  #quickTiles {
+    gap: 6px;
+  }
+  #panel #quickTiles button {
+    font-size: 12px;
+    padding: 10px 6px;
+    align-items: center;
+  }
+  #panel #quickRows small {
+    display: none;
+  }
+  #quickRows button > svg {
+    margin-left: auto;
+  }
+}
+
+/* Reading and writing */
+#composer {
+  height: auto;
+  min-height: 60px;
+  padding: 8px 9px 8px 17px;
+  gap: 9px;
+  border-radius: 29px;
+}
+#message {
+  resize: none;
+  max-height: 108px;
+  line-height: 24px;
+  font-family: inherit;
+  color: var(--ink);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+#message:focus {
+  outline: none;
+}
+#send,
+#connectDevices {
+  flex: none;
+}
+#replyActions,
+.turnActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+#replyActions {
+  margin-top: 9px;
+}
+#replyActions button,
+#panel .turnActions button {
+  padding: 7px 11px;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #e1d9f7;
+  font-weight: 600;
+  border-radius: 14px;
+  border: 1px solid transparent;
+}
+#replyActions button {
+  background: #14122e95;
+  border-color: #e5daff22;
+}
+#replyActions button:hover,
+#panel .turnActions button:hover {
+  background: #dacbff1a;
+  color: white;
+}
+#replyActions svg,
+#panel .turnActions svg {
+  width: 15px;
+  height: 15px;
+}
+#panel .historyHead > div:last-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--soft);
+  min-height: 44px;
+  font-size: 13px;
+}
+#panel .historyHead #clear {
+  border: 0;
+  font-size: 13px;
+  color: #ffc6d4;
+  padding: 8px 6px;
+}
+#panel #turns h3 {
+  font-size: 14px;
+  font-weight: 650;
+  margin: 13px 0 9px;
+  color: #e3d3ff;
+}
+#panel #turns article {
+  padding: 0;
+  overflow: hidden;
+  margin: 8px 0 14px;
+  border-radius: 20px;
+}
+#panel #turns .readTurn {
+  border: 0;
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 0;
+}
+#panel #turns .readTurn:focus-visible {
+  outline-offset: -3px;
+}
+#panel #turns small {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 7px;
+  font-size: 12px;
+  font-weight: 500;
+}
+#turns .readTurn span,
+#turns .readTurn strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#turns .readTurn strong {
+  font-size: 16px;
+  -webkit-line-clamp: 2;
+  line-height: 1.45;
+}
+#turns .readTurn span {
+  margin-top: 6px;
+  font-weight: 500;
+  color: #d1cae5;
+}
+#panel .turnActions {
+  justify-content: start;
+  border-top: 1px solid #ffffff16;
+  padding: 5px 6px;
+  flex-wrap: wrap;
+  gap: 0;
+}
+#panel .turnActions button {
+  min-height: 40px;
+}
+#panel .nothing {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 36px 12px;
+  color: var(--soft);
+}
+#panel .nothing strong {
+  color: var(--ink);
+  font-size: 18px;
+}
+#panel .nothing svg {
+  color: var(--violet);
+  width: 36px;
+  height: 36px;
+}
+#drawer[data-page='reader'] {
+  width: min(620px, 100%);
+}
+#panel .reading p,
+#fullReply {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#panel .reading p {
+  font-size: 16px;
+  color: #dfd8f4;
+  margin-block: 4px 22px;
+}
+.reading strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 600 28px var(--serif);
+  margin-bottom: 12px;
+}
+.reading img {
+  width: 27px;
+}
+#fullReply {
+  font-size: 17px;
+  line-height: 1.72;
+  padding-bottom: 20px;
+}
+#panel .reading .turnActions {
+  position: sticky;
+  bottom: 0;
+  background: #15132d;
+  padding-bottom: calc(6px + env(safe-area-inset-bottom));
+}
+@media (max-width: 680px), (max-height: 735px) {
+  #composer {
+    min-height: 54px;
+    padding-block: 5px;
+  }
+  #replyActions {
+    gap: 4px;
+  }
+  #replyActions button {
+    font-size: 12px;
+    padding: 8px 9px;
+    gap: 4px;
+  }
+  #panel .turnActions button {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  #dialogue {
+    width: 100%;
+  }
+}
+@media (max-height: 680px) {
+  #stage {
+    min-height: 0;
+  }
+  #dialogue.talking h1 {
+    max-height: 13vh;
+  }
+}
+@media (max-width: 355px) {
+  #replyActions button {
+    padding: 8px 7px;
+  }
+  #replyActions svg {
+    display: none;
+  }
+}
+/* Keep the character and the first few lines together. The reader holds the full reply. */
+#dialogue.talking:has(#replyActions:not([hidden])) h1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  white-space: normal;
+  overflow: hidden;
+  max-height: none;
+}
+@media (max-width: 680px) {
+  #dialogue.talking h1 {
+    font-size: 18px;
+  }
+  #dialogue.talking:has(#replyActions:not([hidden])) h1 {
+    -webkit-line-clamp: 3;
+  }
+  #dialogue.talking + .controls {
+    margin: 21px 0 24px;
+  }
+  #panel .reading .turnActions {
+    margin-inline: -18px;
+    padding-inline: 14px;
+  }
+}
+@media (max-height: 675px) {
+  #dialogue.talking:has(#replyActions:not([hidden])) h1 {
+    -webkit-line-clamp: 2;
+  }
+}
+@media (max-width: 680px) and (max-height: 519px) {
+  body:has(#message:focus) footer {
+    display: none;
+  }
+  main:has(#message:focus) {
+    height: calc(100dvh - 65px);
+    min-height: 0;
+    padding-bottom: 8px;
+  }
+  main:has(#message:focus) .controls {
+    margin-block: 12px;
+  }
+  main:has(#message:focus) #stage {
+    display: none;
+  }
+  main:has(#message:focus) {
+    justify-content: flex-end;
+  }
+}

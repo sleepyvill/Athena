@@ -169,6 +169,7 @@ try {
     await phone.click('#sound');
     console.log('Both voice routes, remote animation and single playback passed');
   }
+  await phone.fill('#message', 'Shared draft');
   await phone.click('#connectDevices');
   await phone.click('#unlink');
   await phone.click('#switchSpace');
@@ -176,9 +177,20 @@ try {
     document.querySelector('#switchSpace')?.textContent.includes('Return')
   );
   await phone.click('#close');
+  assert.equal(await phone.inputValue('#message'), '');
   await send(phone, 'What do you remember?');
   await phone.waitForFunction(() => document.querySelector('#reply').textContent.includes("haven't"));
-  console.log('Live invite, both directions, speaker selection and independent notes passed');
+  await phone.fill('#message', 'Independent draft');
+  await phone.click('#status');
+  assert.equal(await phone.locator('[data-jump=sync]').count(), 0);
+  await phone.click('[data-jump=connect]');
+  await phone.click('#switchSpace');
+  await phone.waitForFunction(() => document.querySelector('#message').value === 'Shared draft');
+  await phone.click('#switchSpace');
+  await phone.waitForFunction(() => document.querySelector('#message').value === 'Independent draft');
+  console.log(
+    'Live invite, both directions, speaker selection, phone controls, independent drafts and notes passed'
+  );
 } finally {
   if (desktop !== browser) await desktop?.close();
   await browser?.close();
