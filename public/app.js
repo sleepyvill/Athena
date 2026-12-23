@@ -1,3 +1,4 @@
+import { createToday } from './today.js';
 import { createConnect } from './connect.js';
 import { attachChoices } from './choices.js';
 import * as audio from './audio.js';
@@ -22,6 +23,13 @@ const ui = {
   copy: copyText,
   edit: editQuestion,
   readTurn,
+  listenHere,
+  prepareChime: () => {
+    if (!muted) audio.wake();
+  },
+  chime: () => {
+    if (!muted && mode === 'idle' && !remoteActive && !playbackBlocked() && !ticket) audio.chime();
+  },
   calibrated: () => !!voiceProfile(),
   calibrate: (signal, show) =>
     calibrate(signal, standby.stream(), show).then((saved) => {
@@ -76,7 +84,83 @@ let state,
 const trail = [];
 const drafts = ['', ''];
 let sendingDraft;
-let waitingReply, turn, updateQuick;
+let waitingReply, turn, updateQuick, speech;
+function drawSpeech() {
+  const active = !!speech;
+  $('#voicePlayer').hidden = !active;
+  $('#holdHome').hidden = !speech?.started;
+  const read = $('#readerListen');
+  if (read) read.hidden = active && speech.text === turn?.reply;
+  if (!active) {
+    $('#playerText').textContent = '';
+    $('#playerState').textContent = '';
+    return;
+  }
+  const { paused, started, kind, text } = speech;
+  const label = paused ? 'Resume' : 'Pause';
+  const symbol = icon(paused ? 'play' : 'pause');
+  $('#voicePlayer').dataset.playing = String(started && !paused);
+  $('#playerState').textContent = paused
+    ? 'Paused'
+    : !started
+      ? 'Preparing voice…'
+      : kind === 'live'
+        ? 'Live reply'
+        : kind === 'replay'
+          ? 'Reading aloud'
+          : 'Speaking';
+  $('#playerText').textContent = started ? text : 'Athena';
+  $('#holdReply').hidden = !started;
+  $('#holdReply').innerHTML = symbol;
+  $('#holdReply').title = label + ' reply';
+  $('#holdReply').setAttribute('aria-label', label + ' reply');
+  $('#holdHome').innerHTML = symbol + label;
+}
+function toggleSpeech() {
+  if (!speech?.started) return;
+  speech.paused = !speech.paused;
+  if (!speech.paused) audio.wake();
+  audio.pauseSpeech(speech.paused);
+  devices.stage(speech.paused ? 'idle' : 'speak');
+  $('#hint').textContent = speech.paused ? 'Paused · Tap mic to stop' : 'Speaking · Tap to stop';
+  drawSpeech();
+}
+$('#holdReply').onclick = $('#holdHome').onclick = toggleSpeech;
+$('#stopReply').onclick = cancel;
+async function speak(text, c, kind, reveal) {
+  speech = { text, kind, paused: false, started: false };
+  setMode('speak', 'Preparing voice…');
+  drawSpeech();
+  try {
+    await audio.play(text, state.profile, request, () => {
+      if (c !== cycle) return;
+      speech.started = true;
+      waitingReply = undefined;
+      reveal?.();
+      setMode('speak', 'Speaking · Tap to stop');
+      drawSpeech();
+    });
+    if (c === cycle && !speech.started) reveal?.();
+  } catch (error) {
+    if (c !== cycle) return;
+    reveal?.();
+    notify(error.message);
+  } finally {
+    if (c === cycle) {
+      speech = undefined;
+      drawSpeech();
+    }
+  }
+}
+async function listenHere(text) {
+  if (ticket || mode === 'wait') return notify('Finish your current request first.');
+  if (!state || !$('#status').classList.contains('on')) return;
+  cancel();
+  const c = cycle;
+  await speak(text, c, 'replay');
+  if (c === cycle) setMode('idle', idleHint());
+}
+
 const message = $('#message');
 function fitMessage() {
   message.style.height = 'auto';
@@ -114,10 +198,37 @@ $('#readReply').onclick = () =>
   readTurn({ user: $('#question').textContent, reply: $('#reply').textContent });
 
 let muted = localStorage.muted === 'yes';
+let reminderDraft, draftTimeout;
+function suggestTime(title) {
+  clearTimeout(draftTimeout);
+  reminderDraft = title;
+  $('#timeChoices').hidden = !title;
+  if (title) draftTimeout = setTimeout(() => suggestTime(), 120000);
+}
+$('#timeChoices').onclick = (event) => {
+  const button = event.target.closest('button');
+  if (!button || !reminderDraft) return;
+  const title = reminderDraft;
+  cancel();
+  if (button.id === 'pickWhen') {
+    suggestTime();
+    today.fromReply(title, 'reminder');
+  } else {
+    const text = button.dataset.answer;
+    submit('ask', { text }, text);
+  }
+};
 const awareness = monitor(ui);
+const today = (ui.today = createToday(ui));
 let modalOpen = false,
   remoteActive = false;
 let remoteTimeout;
+function playbackBlocked() {
+  const note = $('#noteBox audio');
+  return (
+    modalOpen || panel === 'calibration' || !!$('#noteBox[data-recording]') || (note && !note.paused)
+  );
+}
 const devices = (ui.connect = createConnect({
   request,
   open,
@@ -127,6 +238,7 @@ const devices = (ui.connect = createConnect({
   awareness,
   submit,
   state: () => state,
+  muted: () => muted,
   reset() {
     cancel();
     greet();
@@ -145,7 +257,8 @@ const devices = (ui.connect = createConnect({
       remoteActive = false;
     }, 45000);
     if (remoteActive) standby.suspend();
-    if (ticket || mode !== 'idle' || panel || modalOpen) {
+    if (speech?.kind === 'live' && (e.disconnected || (e.mode === 'wait' && e.question))) cancel();
+    if (ticket || mode !== 'idle' || playbackBlocked()) {
       if (e.mode === 'reply') notify('Live reply · ' + e.reply.slice(0, 100));
       return;
     }
@@ -154,8 +267,11 @@ const devices = (ui.connect = createConnect({
     if (e.mode === 'wait' && e.question) say('One moment…', e.question);
     if (e.mode === 'reply') {
       continuous = false;
-      if (e.voice && !muted) present({ reply: e.reply }, ++cycle, e.question);
-      else say(e.reply, e.question, true);
+      if (e.voice && !muted) present({ reply: e.reply }, ++cycle, e.question, 'live');
+      else {
+        say(e.reply, e.question, true);
+        if (panel) notify('Live reply · ' + e.reply.slice(0, 100));
+      }
     }
   }
 }));
@@ -217,6 +333,7 @@ function voiceTurn(text, fromWake, follow = false) {
     )
   ) {
     cancel();
+    suggestTime();
     if (off) standby.stop(true);
     if (!follow) greet();
     notify(off ? 'Microphone off' : 'Conversation ended');
@@ -306,6 +423,8 @@ export async function request(op, body = {}, signal) {
     standby.stop();
     const { phone } = await r.json();
     state = null;
+    suggestTime();
+    today.sync(null);
     trail.length = 0;
     turn = null;
     ticket = null;
@@ -333,6 +452,8 @@ export async function request(op, body = {}, signal) {
 function connection(on) {
   const wasOnline = $('#status').classList.contains('on');
   if (!on && state && wasOnline) {
+    suggestTime();
+    today.sync(null);
     if (panel) close();
     devices.stop();
     if (sendingDraft && !message.value) draft(sendingDraft);
@@ -374,6 +495,8 @@ function applyState(data) {
     if (!$('#wakeToggle').hidden && standby.status() === 'off') standby.start();
     focusStatus(data.focus).catch((e) => notify(e.message));
   }
+  if (previous && state && previous.solo !== state.solo && panel === 'today') close();
+  today.sync(state, data.hostTime);
   if (data.same) return;
   const old = previous;
   if (old && old.solo !== state.solo) {
@@ -411,6 +534,7 @@ function applyState(data) {
     open(panel);
 }
 function greet() {
+  suggestTime();
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   $('#dialogue').classList.remove('talking');
@@ -421,6 +545,7 @@ function greet() {
   $('#replyActions').hidden = true;
 }
 function say(text, question = '', complete = false) {
+  if (complete) suggestTime();
   $('#replyActions').hidden = !complete;
   $('#editPrompt').hidden = !question;
   $('#dialogue').classList.add('talking');
@@ -448,6 +573,10 @@ function setMode(next, hint, follow = false) {
   $('#send').disabled = !message.value.trim() || !!ticket || !$('#status').classList.contains('on');
 }
 function cancel() {
+  if (speech) {
+    speech = undefined;
+    drawSpeech();
+  }
   sendingDraft = undefined;
   waitingReply?.();
   waitingReply = undefined;
@@ -470,7 +599,7 @@ async function preview(profile) {
     if (c === cycle) setMode('idle', 'Tap the mic to talk');
   }
 }
-async function present(data, c, question = '') {
+async function present(data, c, question = '', kind = 'reply') {
   if (c !== cycle) return;
   if (data.learned)
     notify(
@@ -485,29 +614,20 @@ async function present(data, c, question = '') {
   ticket = data.approval ? data.ticket : null;
   $('#approve').hidden = !ticket;
   const reveal = () => {
-    if (c === cycle) say(data.reply, question, !ticket);
+    if (c !== cycle) return;
+    say(data.reply, question, !ticket);
+    suggestTime(data.reminderDraft);
   };
-  if (ticket || muted || data.remoteVoice) reveal();
+  const speakHere = !ticket && !muted && !data.remoteVoice && !playbackBlocked();
+  if (!speakHere) reveal();
   if (ticket) {
     continuous = false;
     setMode('idle', 'Needs your permission');
     return;
   }
-  if (!muted && !data.remoteVoice) {
+  if (speakHere) {
     waitingReply = reveal;
-    setMode('speak', 'Preparing voice…');
-    try {
-      await audio.play(data.reply, state.profile, request, () => {
-        if (c !== cycle) return;
-        waitingReply = undefined;
-        reveal();
-        setMode('speak', 'Speaking · Tap to stop');
-      });
-      if (c === cycle && $('#reply').textContent !== data.reply) reveal();
-    } catch (e) {
-      reveal();
-      if (c === cycle) notify(e.message);
-    }
+    await speak(data.reply, c, kind, reveal);
   }
   if (c !== cycle) return;
   waitingReply = undefined;
@@ -533,11 +653,17 @@ async function present(data, c, question = '') {
 async function submit(op, body, question = '', typed = false) {
   if (!state || ticket) return;
   if (!$('#status').classList.contains('on')) return notify('Reconnect to your PC before sending.');
+  if (speech) {
+    speech = undefined;
+    drawSpeech();
+  }
   waitingReply = undefined;
   audio.wake();
   audio.silence();
   const c = ++cycle;
   sendingDraft = typed ? question : undefined;
+  if (op === 'ask' && reminderDraft) body = { ...body, reminderDraft, solo: state.solo };
+  suggestTime();
   say('One moment…', question);
   setMode('wait', 'Thinking · Tap to stop');
   try {
@@ -689,6 +815,7 @@ function open(name, restore) {
     }
   });
   if (name === 'quick') updateQuick = rendered;
+  if (name === 'reader') drawSpeech();
   if (name === 'settings' && restore?.profile) {
     for (const [id, key, value] of restore.profile) {
       const el = document.getElementById(id);
@@ -715,7 +842,7 @@ function open(name, restore) {
 function close() {
   panelController.abort();
   if (!state) return;
-  if (mode === 'speak' && panel === 'settings') cancel();
+  if (mode === 'speak' && panel === 'settings' && !speech) cancel();
   dismissChoices();
   $('#drawer').close();
   panel = null;
@@ -795,6 +922,22 @@ async function retry() {
 }
 $('#status').onclick = () => (state && $('#status').classList.contains('on') ? open('quick') : retry());
 $('#back').onclick = goBack;
+// Keep Athena's voice out of recordings and avoid talking over a media preview.
+$('#panel').addEventListener(
+  'click',
+  (e) => {
+    if (e.target.closest('#recordNote') && mode === 'speak') cancel();
+  },
+  true
+);
+document.addEventListener(
+  'play',
+  (e) => {
+    if (e.target.matches('#noteBox audio, #mediaBody audio, #mediaBody video') && mode === 'speak')
+      cancel();
+  },
+  true
+);
 for (const allow of [true, false])
   $(allow ? '#allow' : '#deny').onclick = () => {
     const id = ticket;
@@ -834,6 +977,18 @@ for (const source of ['camera', 'screen'])
   };
 document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.isComposing) return;
+  if (
+    (e.metaKey || e.ctrlKey) &&
+    e.shiftKey &&
+    e.key.toLowerCase() === 'y' &&
+    state &&
+    !modalOpen &&
+    !panel
+  ) {
+    e.preventDefault();
+    open('today');
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !e.altKey && state && !modalOpen) {
     e.preventDefault();
     if (!panel) $('#status').click();

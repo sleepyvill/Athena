@@ -83,11 +83,18 @@ export function reader(turn, ui) {
   const { $, html, escape, icon } = ui;
   html(`<div class="reading">
     ${turn.user ? '<small>You</small><p>' + escape(turn.user) + '</p>' : ''}
-    <strong><img src="/mark.svg" alt="">Athena</strong>
+    <div class="readerByline"><strong><img src="/mark.svg" alt="">Athena</strong>
+    <button id="readerListen" title="Read aloud on this device">${icon('play')}Listen here</button></div>
     <div id="fullReply" tabindex="0" dir="auto">${escape(turn.reply)}</div>
+    <button id="planReply" class="wide">${icon('calendar-plus')}Make a task</button>
     <div class="turnActions"><button id="readerCopy">${icon('copy')}Copy reply</button>
     ${turn.user ? '<button id="readerEdit">' + icon('pencil-line') + 'Edit question</button>' : ''}</div>
     </div>`);
+  $('#planReply').onclick = () => {
+    ui.close();
+    ui.today.fromReply(turn.reply);
+  };
+  $('#readerListen').onclick = () => ui.listenHere(turn.reply);
   $('#readerCopy').onclick = () => ui.copy(turn.reply);
   if ($('#readerEdit')) $('#readerEdit').onclick = () => ui.edit(turn.user);
 }

@@ -95,6 +95,11 @@
         <div id="question" hidden></div>
         <h1 id="reply">Hello, I’m Athena.</h1>
         <div id="replyActions" hidden>
+          <span id="timeChoices" hidden>
+            <button data-answer="In ten minutes">In 10 min</button>
+            <button data-answer="In an hour">In 1 hour</button>
+            <button id="pickWhen">Pick time</button>
+          </span>
           <button id="readReply">
             <svg><use href="/icons.svg#expand" /></svg>Read
           </button>
@@ -107,6 +112,7 @@
         </div>
         <div id="voiceHint">
           <div id="hint">Tap the mic to talk</div>
+          <button id="holdHome" hidden></button>
           <button id="endConversation" hidden title="End conversation and return to standby">
             <svg aria-hidden="true"><use href="/icons.svg#square"></use></svg>End chat<span
               id="followTimer"
@@ -157,6 +163,15 @@
     </main>
     <footer>
       <button data-panel="model" id="model" aria-label="Choose model"></button>
+      <button
+        data-panel="today"
+        id="today"
+        hidden
+        aria-label="Today"
+        aria-keyshortcuts="Control+Shift+y Meta+Shift+y"
+      >
+        <svg><use href="/icons.svg#calendar-days" /></svg><span>Today</span>
+      </button>
       <button data-panel="insights" id="insights" hidden aria-label="Insights">
         <svg><use href="/icons.svg#sparkles" /></svg><span>Insights</span>
       </button>
@@ -164,6 +179,16 @@
         <svg><use href="/icons.svg#history" /></svg>History
       </button>
     </footer>
+    <section id="dueCard" aria-label="Due now" hidden>
+      <button id="dueOpen">
+        <svg><use href="/icons.svg#bell" /></svg
+        ><span role="status"><small id="dueKind"></small><strong id="dueName"></strong></span>
+      </button>
+      <button id="dueLater" aria-label="Snooze for 10 minutes">+10m</button>
+      <button id="dueDone" aria-label="Done">
+        <svg><use href="/icons.svg#check" /></svg>
+      </button>
+    </section>
     <div id="monitor" hidden>
       <div class="monitorBar"><strong id="live"></strong><button id="stopWatch">Stop</button></div>
       <div id="feeds"></div>
@@ -177,6 +202,16 @@
         <button id="close" aria-label="Close">
           <svg><use href="/icons.svg#x" /></svg>
         </button>
+        <div id="voicePlayer" role="group" aria-label="Reply playback" hidden>
+          <div id="playerGlyph" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="playerInfo">
+            <strong id="playerState" role="status"></strong><span id="playerText"></span>
+          </div>
+          <button id="holdReply" aria-label="Pause reply"></button>
+          <button id="stopReply" aria-label="Stop reply" title="Stop reply">
+            <svg><use href="/icons.svg#square" /></svg>
+          </button>
+        </div>
       </div>
       <div id="panel"></div>
     </dialog>

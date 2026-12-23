@@ -43,7 +43,7 @@ assets.set(
   )
 );
 const icons =
-  'chevron-left sliders-horizontal search copy expand arrow-up-right paperclip image radio mic audio-lines keyboard arrow-up x settings history brain monitor tablet-smartphone volume-2 volume-x square plus play pause trash-2 check eye eye-off camera screen-share gamepad-2 circle-help chevron-down chevron-right cpu laptop lightbulb headphones mouse folder lock smartphone link power save refresh-cw book-open clock-3 computer sparkles timer shield-check minimize-2 maximize-2 circle-stop unplug plug pencil-line send-horizontal messages-square menu bot wifi cloud'.split(
+  'ellipsis calendar-days sunrise moon coffee check-check undo-2 focus bell alarm-clock calendar-plus circle-check circle arrow-right chevron-left sliders-horizontal search copy expand arrow-up-right paperclip image radio mic audio-lines keyboard arrow-up x settings history brain monitor tablet-smartphone volume-2 volume-x square plus play pause trash-2 check eye eye-off camera screen-share gamepad-2 circle-help chevron-down chevron-right cpu laptop lightbulb headphones mouse folder lock smartphone link power save refresh-cw book-open clock-3 computer sparkles timer shield-check minimize-2 maximize-2 circle-stop unplug plug pencil-line send-horizontal messages-square menu bot wifi cloud'.split(
     ' '
   );
 function sprite() {
@@ -284,6 +284,7 @@ export function handler(
         if (op === 'ask')
           body.observations = local?.status().running ? local.current() : scenes.latest(id);
         const result = await hub.handle(id, op, body);
+        if (op === 'state') result.hostTime = hub.agenda.now();
         if (op === 'state' && !remote && id === 'owner') result.focus = hub.breaks.status();
         if (op === 'state' && !remote && id === 'owner' && lan && !result.same)
           result.networks = lan.networks();
@@ -327,6 +328,7 @@ async function main() {
     ? createAlways({ observe: hub.observe, endObservation: hub.endObservation })
     : undefined;
   const quit = () => {
+    hub.agenda.stop();
     hub.breaks.stop();
     desktopCapture?.stop(true);
     closeVoice();
@@ -353,6 +355,7 @@ async function main() {
     await lan?.restore().catch(() => console.warn('Local phone access unavailable.'));
     desktopCapture?.start(true);
     hub.breaks.start(notifyBreak);
+    hub.agenda.start(() => notifyBreak('agenda'));
   }
   const link = url + '/#' + hub.ownerKey;
   if (desktop.listening && phone) {

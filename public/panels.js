@@ -36,6 +36,7 @@ const field = (label, name, value = '', type = 'text', attrs = 'required') =>
 const check = (label, id, on) =>
   '<label><input type="checkbox" id="' + id + '" ' + (on ? 'checked' : '') + '>' + label + '</label>';
 const titles = {
+  today: 'Today',
   quick: 'Quick controls',
   reader: 'Reply',
   settings: 'Settings',
@@ -95,6 +96,7 @@ export function renderPanel(name, s, ui) {
     return;
   }
   const tools = { ...ui, html, escape, click, save };
+  if (name === 'today') return ui.today.panel(tools);
   if (name === 'quick') return shortcuts(s, tools);
   if (name === 'reader') return reader(ui.turn, tools);
   if (name === 'history') return conversation(s, tools);

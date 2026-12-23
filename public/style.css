@@ -2091,3 +2091,643 @@ kbd {
     justify-content: flex-end;
   }
 }
+
+/* Keep playback controls reachable while browsing a panel. */
+#drawer .bar {
+  flex-wrap: wrap;
+}
+#drawer .bar #title {
+  flex: 1 1 0;
+}
+#drawer:has(#voicePlayer:not([hidden])) {
+  scroll-padding-top: calc(164px + env(safe-area-inset-top));
+}
+#voicePlayer {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 18px;
+  padding: 6px 7px 6px 12px;
+  margin: 6px 0 0;
+  background: linear-gradient(115deg, #443466, #2b2549);
+  border: 1px solid #d4bbff32;
+  box-shadow: inset 0 1px #ffffff0b;
+}
+.playerInfo {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+}
+.playerInfo strong,
+.playerInfo span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.playerInfo span {
+  color: #d6cce9;
+  font-size: 12px;
+}
+#drawer .bar #voicePlayer button {
+  background: #ffffff0c;
+  border-radius: 50%;
+}
+#drawer .bar #voicePlayer #holdReply {
+  color: #23143e;
+  background: #ddcaff;
+}
+#voicePlayer svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  stroke-width: 1.4;
+}
+#voicePlayer #stopReply svg {
+  width: 15px;
+  height: 15px;
+}
+#playerGlyph {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 4px;
+  color: #d9bdff;
+}
+#playerGlyph i {
+  width: 3px;
+  height: 9px;
+  border-radius: 4px;
+  background: currentColor;
+}
+#playerGlyph i:nth-child(even) {
+  height: 17px;
+  animation-delay: -0.2s;
+}
+#playerGlyph i:nth-child(3) {
+  height: 26px;
+  animation-delay: -0.38s;
+}
+#playerGlyph i:nth-child(4) {
+  animation-delay: -0.53s;
+}
+@keyframes voiceBar {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #drawer[open] #voicePlayer[data-playing='true'] i {
+    animation-name: voiceBar;
+    animation-duration: 0.44s;
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+  }
+}
+.readerByline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.readerByline strong {
+  margin: 0;
+}
+#panel #readerListen,
+#holdHome {
+  color: #e3d4ff;
+  background: #b790ff15;
+  border: 1px solid #c0a0ff47;
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 6px;
+}
+#panel #readerListen svg,
+#holdHome svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+#holdHome:not([hidden]) ~ #wakeToggle {
+  display: none;
+}
+@media (max-width: 375px) {
+  #drawer .bar {
+    padding-inline: 16px 12px;
+  }
+  #drawer .bar #title {
+    font-size: 27px;
+  }
+  #panel #readerListen {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  .readerByline strong {
+    font-size: 25px;
+  }
+}
+
+/* Today */
+#today {
+  color: #e6dcff;
+  min-height: 38px;
+  border-radius: 24px;
+}
+#today.running,
+#today.due {
+  font-variant-numeric: tabular-nums;
+  color: #96f6dd;
+  background: #1e454b99;
+  border: 1px solid #71eac045;
+  padding-inline: 12px;
+}
+#today.due {
+  color: #ffe5ba;
+  background: #4c3243;
+  border-color: #ffc88245;
+}
+#dueCard {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(352px, 94vw);
+  padding: 7px 9px;
+  background: #251e3afa;
+  border: 1px solid #e0c4ff47;
+  border-radius: 25px;
+  box-shadow: 0 10px 34px #06041d88;
+}
+#dueCard button {
+  border-radius: 19px;
+  min-height: 40px;
+}
+#dueOpen {
+  flex: 1;
+  min-width: 0;
+  justify-content: start;
+  text-align: left;
+}
+#dueOpen svg {
+  color: #ffe3a7;
+}
+#dueOpen span {
+  min-width: 0;
+  font-size: 14px;
+}
+#dueOpen small,
+#dueOpen strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#dueOpen small {
+  font-size: 11px;
+  color: #ffe3a7;
+}
+#dueLater {
+  color: #e5d9ff;
+  font-size: 13px;
+}
+#dueDone {
+  background: #d8c3ff;
+  color: #25153a;
+  width: 40px;
+}
+#dayView {
+  --mint: #9af2df;
+}
+.dayHead,
+.planEntry,
+#editHeading,
+.entryLine,
+.entryLine > div,
+.focusInfo,
+.planActions,
+#planKinds,
+#focusChoices,
+#dayPresets,
+#timerPlan,
+.dayHero {
+  display: flex;
+  align-items: center;
+}
+.dayHead,
+#editHeading {
+  justify-content: space-between;
+  gap: 6px;
+}
+.dayHead strong {
+  display: block;
+  font-weight: 650;
+  font-size: 16px;
+}
+#panel #dayView small {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+#panel #dayView button {
+  min-height: 38px;
+  padding: 7px 10px;
+  gap: 6px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+#panel #dayView svg {
+  width: 16px;
+  height: 16px;
+}
+#panel #readDay {
+  border-radius: 24px;
+  color: #e3d5ff;
+  background: #ceb6ff0e;
+}
+#panel #briefing {
+  margin-top: 16px;
+  color: #eee7ff;
+  line-height: 1.75;
+}
+.dayHero {
+  position: relative;
+  margin: 18px 0;
+  padding: 19px 16px;
+  border-radius: 24px;
+  gap: 18px;
+  background:
+    radial-gradient(ellipse at 0 0, #7962b360, transparent 75%),
+    linear-gradient(116deg, #322650, #24203f);
+  border: 1px solid #dcc5ff30;
+  box-shadow: inset 0 1px #ffffff0a;
+}
+#focusDial {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 110px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 5px;
+  background: conic-gradient(#91f8df var(--elapsed, 0turn), #c9a8ff 0, #9588ed);
+  box-shadow: 0 0 23px #ab7df223;
+}
+#focusDial > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 0%, #413260, #19172f);
+}
+#focusDial b,
+.entryLine b {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.5px;
+}
+#focusDial b {
+  font-size: 24px;
+  letter-spacing: -1px;
+  line-height: 1.3;
+}
+#panel #focusDial small {
+  color: #e2d3ff;
+}
+.focusInfo {
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1;
+  gap: 2px;
+}
+.focusInfo strong {
+  font-size: 17px;
+  line-height: 1.3;
+}
+#focusChoices {
+  margin-top: 6px;
+  gap: 3px;
+}
+#panel #focusChoices button {
+  border: 0;
+  color: #cec4e6;
+  min-height: 32px;
+  padding: 5px 10px;
+}
+#panel #focusChoices [aria-pressed='true'] {
+  color: #fdfaff;
+  background: #e2cbff24;
+}
+#panel #dayView [data-do='nextSession'],
+#panel #dayView [data-do='focus'],
+#panel #dayView [data-do='resume'],
+#panel #dayView [data-do='pause'] {
+  color: #23173d;
+  background: #d6bdff;
+}
+.planActions {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+#panel .planActions button {
+  border-radius: 16px;
+  min-height: 36px;
+  background: #ded0ff09;
+}
+#panel #addPlan {
+  background: #e2cdff09;
+  padding: 7px 10px 11px;
+  border-radius: 20px;
+  border: 1px solid #ded0ff20;
+}
+#planKinds,
+#editHeading {
+  gap: 3px;
+  padding: 0 0 8px;
+}
+#panel #planKinds button {
+  flex: 1;
+  border-color: transparent;
+  color: #c7bfdd;
+  border-radius: 13px;
+}
+#panel #planKinds button[aria-pressed='true'] {
+  background: #dac6ff20;
+  color: #f9f5ff;
+  border-color: #dac6ff1b;
+}
+.planEntry {
+  gap: 8px;
+}
+#panel #planName {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 13px;
+  font-size: 15px;
+  border-color: transparent;
+}
+#panel #planSave {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+#panel #planSave svg {
+  height: 20px;
+  width: 20px;
+}
+#dayPresets {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+#panel #dayPresets button {
+  font-size: 12px;
+  padding: 4px 9px;
+}
+#panel #whenPlan input {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+}
+#timerPlan {
+  gap: 10px;
+}
+#timerPlan label {
+  flex: 1;
+}
+#panel #dayItems h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#panel #dayItems h3 small {
+  color: #cdb6ff;
+  background: #ceb0ff17;
+  padding: 1px 7px;
+  border-radius: 8px;
+}
+.entry {
+  border-bottom: 1px solid #ddcdff1a;
+  padding: 9px 0;
+}
+.entryLine {
+  gap: 4px;
+}
+.entryLine > div {
+  flex: 1;
+  align-items: start;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+.entryLine strong {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#panel #dayView .entryLine button {
+  width: 38px;
+  padding: 0;
+  border-color: transparent;
+  color: #c6b8e5;
+}
+#panel #dayView .entryLine svg {
+  width: 19px;
+  height: 19px;
+}
+#panel #dayView .entryLine [aria-pressed='true'] {
+  color: #ffdc9a;
+  background: #ffdc9a0d;
+}
+#panel .entryLine [data-do='done']:hover,
+#panel #dayView .entryLine [data-do='reopen'] {
+  color: var(--mint);
+}
+.entryLine b {
+  font-size: 17px;
+  color: var(--mint);
+}
+#panel #dayView .late small,
+#panel #dayView .late b {
+  color: #ffda9c;
+}
+#panel #dayView .entryLine [data-do='done']:has(use[href$='#check']) {
+  background: #a7ebda14;
+  color: var(--mint);
+}
+#panel #dayView .entry .planActions {
+  margin: 6px 0 2px 40px;
+}
+#panel #dayView [data-do='remove'] {
+  color: #ffc3d8;
+}
+#dayItems summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--soft);
+  padding: 18px 0 8px;
+}
+.finished strong {
+  text-decoration: line-through;
+  color: var(--soft);
+}
+#dayTips {
+  padding: 20px 4px 0;
+}
+#dayTips strong {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #e6d6ff;
+}
+#panel #dayTips p {
+  line-height: 1.9;
+  margin: 8px 0;
+}
+#panel #planReply {
+  margin: 0 0 14px;
+  color: #e1d3ff;
+}
+@media (max-width: 1140px) {
+  #dueCard {
+    top: calc(78px + env(safe-area-inset-top));
+  }
+}
+@media (max-width: 740px) {
+  #insights span {
+    display: none;
+  }
+  #insights.ready,
+  #insights {
+    padding: 7px;
+  }
+  footer #model {
+    max-width: 31vw;
+  }
+  #today.running,
+  #today.due {
+    padding-inline: 8px;
+  }
+  #panel #planName,
+  #panel #whenPlan input,
+  #panel #timerPlan input {
+    font-size: 16px;
+  }
+}
+@media (max-width: 430px) {
+  .dayHero {
+    padding: 16px 12px;
+    gap: 13px;
+  }
+  #focusDial {
+    width: 96px;
+  }
+  #focusDial b {
+    font-size: 22px;
+  }
+  #panel #dayView .planActions button {
+    padding: 6px 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  #panel #dayView .planActions svg {
+    width: 15px;
+    height: 15px;
+  }
+  #panel #dayPresets button {
+    font-size: 11px;
+    padding: 6px 7px;
+  }
+}
+@media (max-width: 375px) {
+  #panel #dayView .focusInfo .planActions svg {
+    display: none;
+  }
+  #panel #dayView .focusInfo .planActions button[data-do='remove'] svg {
+    display: block;
+  }
+  #focusDial {
+    width: 87px;
+  }
+  .dayHead strong {
+    font-size: 14px;
+  }
+  #panel #dayView small {
+    font-size: 11px;
+  }
+  #panel #dayView #readDay {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  #panel #dayView #planKinds button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  #panel #focusChoices button {
+    padding-inline: 6px;
+  }
+  #today.running svg,
+  #today.due svg {
+    display: none;
+  }
+  footer #model {
+    max-width: 27vw;
+  }
+}
+
+#timeChoices {
+  display: flex;
+  gap: inherit;
+}
+#timeChoices:not([hidden]) ~ button {
+  display: none;
+}
+#replyActions #timeChoices button {
+  background: #3b305d;
+  border-color: #d2bcff55;
+}
+#replyActions #timeChoices button:hover {
+  background: #53417e;
+}
+
+@media (max-width: 1140px) {
+  #dueCard:not([hidden]) ~ #monitor,
+  #dueCard:not([hidden]) ~ #linkBadge {
+    top: calc(144px + env(safe-area-inset-top));
+  }
+}
+@media (max-width: 680px) {
+  #monitor:not([hidden]) ~ #linkBadge:not([hidden]) {
+    max-width: 94vw;
+    left: 3vw;
+  }
+  #monitor:not([hidden]):has(~ #linkBadge:not([hidden])) {
+    top: calc(136px + env(safe-area-inset-top));
+    max-height: 30dvh;
+    overflow-y: auto;
+  }
+  #dueCard:not([hidden]) ~ #monitor:not([hidden]):has(~ #linkBadge:not([hidden])) {
+    top: calc(202px + env(safe-area-inset-top));
+  }
+}

@@ -141,13 +141,22 @@ try {
         voices.push(name);
         return route.fulfill({ path: join(dir, 'audio.wav'), contentType: 'audio/wav' });
       });
-      await page.click('#sound');
+      if (name === 'phone') await page.click('#sound');
     }
   }
   await phone.click('#connectDevices');
   await phone.click('#goLive');
   await pc.click('#incomingYes');
   await phone.waitForSelector('#linkBadge');
+  if (testPlayback) {
+    await pc.click('#linkBadge');
+    await pc.click('#enableLiveVoice');
+    assert.equal(await pc.evaluate(() => localStorage.muted), 'no');
+    await pc.click('#close');
+  }
+  // Reading history on the chosen speaker must not lose the incoming reply.
+  await pc.click('[data-panel=history]');
+  await pc.fill('#findTurn', 'keep my search');
   await send(phone, 'Remember that I like blueberries');
   await pc.waitForFunction(() => document.querySelector('#reply').textContent.includes('saved'));
   if (testPlayback) {
@@ -155,6 +164,8 @@ try {
     await pc.waitForSelector('#mic[data-mode=idle]');
     assert.deepEqual(voices, ['pc']);
   }
+  assert.equal(await pc.inputValue('#findTurn'), 'keep my search');
+  await pc.click('#close');
   await pc.click('#connectDevices');
   await pc.selectOption('#speaker', { label: 'Test phone' });
   await pc.click('#close');

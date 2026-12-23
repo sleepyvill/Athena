@@ -20,7 +20,27 @@ Tap the sliders beside **Athena** or press **Ctrl K** or **⌘ K** from the home
 
 - **Write** — Shift Enter adds a line. Enter sends. Tap **Edit question** or press the up arrow in an empty message field to revise the last question before sending again. An existing draft stays in place.
 - **Read** — Open **Read** for the full reply or **Copy** for the original text. In **History**, search across both your questions and Athena’s replies. Select an exchange to open it. Search runs on this device.
+- **Listen here** — Open a reply in **Read** or **History** and tap **Listen here** to play it on this device, even when automatic spoken replies are muted. This uses speech synthesis on the PC and leaves the selected live speaker and your mute preference unchanged. Pause and resume from Home or the player at the top of an open panel. The square button stops playback.
 - **Reconnect** — An amber status button lets you retry a lost connection. Unsent shared and independent drafts stay separate in this tab until you reload, close it or lock Athena. Athena never automatically resends a message. If the connection drops during a request, check what happened before repeating a device command.
+
+### Today
+
+Tap **Today** at the bottom of the home screen or press **Ctrl Shift Y** or **⌘ Shift Y**. While a timer is running, the countdown replaces the Today label. **Brief me** reads out due items, what’s coming up today, your next priority and your completed task count on this device. It uses Athena’s own lists and the PC’s clock.
+
+| Try saying | What happens |
+| --- | --- |
+| “Remind me to water the plants.” | Answer “in ten minutes” on your next turn or tap a time. **Pick time** opens a draft you can edit. |
+| “Remind me every Monday at 8 AM to pack my charger.” | Creates a weekly reminder. Daily and weekday schedules work too. |
+| “Set a timer for five minutes called Tea.” | Try “Pause the tea timer”, “Resume the tea timer” or “How much time is left?” |
+| “Add reading to my list.” | Prioritize it with the sparkle button. Say “Mark reading done” or reopen it under **Completed**. |
+| “Start focus on biology for 25 minutes.” | At the end choose **5m break**. **Focus again** brings back the same topic and duration after the break. |
+| “What’s on my schedule today?” | Gives the briefing in chat. |
+
+In **Read**, choose **Make a task** to turn a reply into an editable draft. Review the first 180 characters and the list shown at the top before tapping **+**. Shared lists sync with paired devices. **Independent** keeps a separate list for that device. Each list holds up to 80 open items and 60 recent completed tasks. Use the **…** menu to edit or remove an item.
+
+Keep the PC awake with Athena running for timely alerts. The PC requests a generic desktop notification for shared items and its own independent list, subject to OS settings. Open the matching chat to see the details and snooze or dismiss them. Phones need Athena in the foreground for live alerts. A short chime plays when the page has audio access, voice is on and Athena is idle. Overdue items survive a restart. Completing a repeating reminder advances it to the next future occurrence at the original time.
+
+The PC saves Today in `.local/athena.json` alongside your other settings. Recognized planning commands run locally and stay out of model chat history. Other questions can go to the selected chat provider. Clearing chat history leaves your lists intact.
 
 ### Calibrate your voice
 
@@ -172,7 +192,7 @@ After pairing, refresh Athena on the PC and reopen it on the phone. Tap the **pa
 
 - **PC screenshots** — On the phone, say or type “Can you take a screenshot of my PC and display it here on my phone?” or tap **Screenshot**. Approve on the PC within 90 seconds. Choose a window or screen if one isn't already shared. The image opens on the phone. On the PC, **Send screen** sends a single image directly. For repeat requests, select the phone and choose **Allow for 10 minutes**. Use **Stop screenshot access** to end that permission early.
 - **Files and voice notes** — Select a recipient on the PC, then choose **Media** on either device. Use **Record voice note** to record up to one minute, stop, preview and send or discard. Open **Recent transfers** to view or play an item. Preview, download and sharing options depend on the device and codec. Android users need companion 1.3 or newer to pick files.
-- **Live sessions** — In shared chat, choose **Invite to live session**. Accept on the other device within a minute. Type or use the mic on either end. Both screens show the exchange and react to speech. Athena speaks on the accepting device by default. Change **Play Athena’s voice on** in Connect and enable sound on that device. The live badge opens the controls to end the session. Live mode shares prompts and regular replies with the other participant. Saved shared chat history and notes remain accessible to other paired devices.
+- **Live sessions** — In shared chat, choose **Invite to live session**. Accept on the other device within a minute. Type or use the mic on either end. Both screens show the exchange and react to speech. Athena speaks on the accepting device by default. Choose **Play Athena’s voice on** in Connect. If the speaker is muted, open Connect there and choose **Unmute this device**. Replies keep playing while you browse ordinary panels. Voice calibration, voice notes and media previews take priority over incoming speech. The live badge opens the controls to end the session. Live mode shares prompts and regular replies with the other participant. Saved shared chat history and notes remain accessible to other paired devices.
 - **Independent chat** — End the live session, then choose **Use independent chat** on the device that needs separate history and saved notes. Choose **Return to shared chat** to switch back. The model, profile and PC host are still shared. Independent conversations are stored on the PC. Revoking a phone deletes its independent conversation and notes. Changing providers clears all chat histories.
 
 The PC holds transfers in memory for up to ten minutes, with a limit of 32 MB per item, 32 items and 128 MB in total. Older files can expire early. Transfers go directly through the PC without being submitted to a chat model. Only the sender and recipient have access through Connect. Removing a transfer clears it from both inboxes. Copies saved elsewhere remain.
@@ -214,6 +234,8 @@ npm run test:browser
 npm run test:mobile
 node scripts/check-connect.js
 node scripts/check-experience.js
+node scripts/check-today.js
+npm run test:wake -- --today
 npm run test:wake
 npm run test:wake -- --calibration
 npm run test:wake -- --calibration --noise

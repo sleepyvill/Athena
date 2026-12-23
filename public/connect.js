@@ -23,6 +23,7 @@ export function createConnect({
   awareness,
   submit,
   state,
+  muted,
   mirror,
   reset,
   modal
@@ -116,9 +117,12 @@ export function createConnect({
   setInterval(checkGrant, 1000);
   function setLink(next) {
     if (next?.key !== link?.key) {
-      mirror({ mode: 'idle' });
+      mirror({ mode: 'idle', disconnected: !!link });
       if (link) remoteStage('idle');
-      if (next) notify('Live with ' + next.name);
+      if (next)
+        notify(
+          'Live with ' + next.name + (next.speaker === next.me && muted() ? ' · Voice muted here' : '')
+        );
       else if (link) notify('Live session ended');
     }
     link = next;
@@ -165,6 +169,7 @@ export function createConnect({
       el.innerHTML = `<strong>Live with ${escape(link.name)}</strong><p>Chat or speak on either device. Both show your conversation. Keep Athena open and sound on at the chosen speaker.</p>
       <label for="speaker">Play Athena’s voice on</label>
       <select id="speaker"><option value="${link.me}">This device</option><option value="${link.peer}">${escape(link.name)}</option></select>
+      ${link.me === link.speaker && muted() ? button('enableLiveVoice', icon('volume-2') + ' Unmute this device', true) : ''}
       ${button('unlink', 'End live session')}`;
       $('#speaker').value = link.speaker;
       $('#speaker').onchange = async (e) => {
@@ -176,6 +181,11 @@ export function createConnect({
           drawLive(el);
         }
       };
+      bind('enableLiveVoice', () => {
+        if (muted()) $('#sound').click();
+        drawLive(el);
+        notify('Spoken replies enabled on this device.');
+      });
       bind('unlink', async () => setLink((await action('leave')).link));
     } else {
       el.innerHTML = `<strong>${mode()} conversation</strong>

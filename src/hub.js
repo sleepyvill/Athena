@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, chmodSync } from 'node:fs';
+import { createAgenda } from './agenda.js';
 import { createRelay } from './relay.js';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { join, isAbsolute } from 'node:path';
@@ -61,6 +62,7 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     renameSync(path + '.new', path);
     rev = randomUUID();
   }
+  const agenda = createAgenda(db, space, save, clock);
   const learning = createLearning(db, save, clock);
   db.profile.breaks ??= true;
   db.profile.gamesOnly ??= false;
@@ -104,6 +106,8 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       owner,
       profile: db.profile,
       solo: solo(id),
+      agenda: agenda.entries(id),
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       history: owner ? space(id).history : space(id).history.filter((t) => !t.personal),
       memories: space(id).memories,
       config: { provider, model, cloud: Boolean(providers[provider].env) },
@@ -177,6 +181,9 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       await handle(id, 'learning', { enabled: false });
       return { reply: 'Learning is paused. You can enable it again in Memory.' };
     }
+    if (body.reminderDraft) check(body.solo === solo(id), 'Your chat changed. Ask again in this chat.');
+    const plan = agenda.ask(id, simple, body.reminderDraft);
+    if (plan) return plan;
     let learned = 0;
     if (id === 'owner' && !linked && !/^(?:please )?remember /i.test(simple)) {
       const direct = learning.answer(simple);
@@ -323,6 +330,12 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     if (op === 'state') {
       if (id === 'owner' && learning.checkTime()) save();
       return body.rev === rev ? { same: true } : state(id);
+    }
+    if (op === 'agenda') {
+      check(body.solo === solo(id), 'Your chat changed. Reopen Today.');
+      if (body.action === 'brief') return { reply: agenda.briefing(id) };
+      agenda.change(id, body);
+      return {};
     }
     if (op === 'space') {
       check(typeof body.solo === 'boolean');
@@ -511,6 +524,7 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
   }
   return {
     handle,
+    agenda,
     relay,
     breaks,
     observe: learning.begin,

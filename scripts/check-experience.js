@@ -24,6 +24,12 @@ try {
   page.setDefaultTimeout(6500);
   await page.addInitScript(() => {
     localStorage.muted = 'yes';
+    window.playOffsets = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.playOffsets.push(args[1]);
+      return start.apply(this, args);
+    };
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: async (text) => (window.copied = text) }
     });
@@ -107,6 +113,32 @@ try {
   );
   await page.click('.readTurn');
   await page.waitForSelector('#readerCopy');
+  const spoken = [];
+  await page.route('**/api/speak', (route) => {
+    spoken.push(route.request().postDataJSON().text);
+    return route.fulfill({ path: 'examples/preview/athena.wav', contentType: 'audio/wav' });
+  });
+  await page.click('#readerListen');
+  await page.waitForSelector('#holdReply');
+  await page.waitForTimeout(180);
+  await page.click('#holdReply');
+  assert.equal(await page.textContent('#playerState'), 'Paused');
+  assert.equal(await page.locator('#character.speaking').count(), 0);
+  await snap('player');
+  await checkWidth();
+  const requests = spoken.length;
+  assert.equal(spoken.join(' '), history[0].reply);
+  await page.click('#holdReply');
+  await page.waitForFunction(() => window.playOffsets.length >= 2);
+  const offsets = await page.evaluate(() => window.playOffsets);
+  assert(offsets[1] > offsets[0]);
+  assert.equal(spoken.length, requests);
+  await page.click('#holdReply');
+  await page.click('#stopReply');
+  await page.waitForSelector('#voicePlayer', { state: 'hidden' });
+  assert.equal(await page.evaluate(() => localStorage.muted), 'yes');
+  assert.equal(calls, 0);
+  console.log(engine, 'reader playback, pause, resume from offset, stop and mute preference passed');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#findTurn');
   assert.equal(await page.inputValue('#findTurn'), 'PAck hike');

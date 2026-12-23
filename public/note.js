@@ -10,6 +10,7 @@ export function voiceNote(box, signal, send, notify) {
   box.append(record);
   let stream, recorder, timer, url, deadline;
   function clear() {
+    delete box.dataset.recording;
     clearInterval(timer);
     clearTimeout(deadline);
     if (recorder?.state === 'recording') recorder.stop();
@@ -29,6 +30,7 @@ export function voiceNote(box, signal, send, notify) {
   );
   record.onclick = async () => {
     record.disabled = true;
+    box.dataset.recording = '';
     try {
       stream = await microphone();
       if (signal.aborted || document.hidden) return clear();
@@ -61,6 +63,7 @@ export function voiceNote(box, signal, send, notify) {
         clearTimeout(deadline);
         stream.getTracks().forEach((t) => t.stop());
         stream = null;
+        delete box.dataset.recording;
         const blob = new Blob(pieces, { type: current.mimeType.split(';')[0] });
         if (!blob.size) {
           clear();

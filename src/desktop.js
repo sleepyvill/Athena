@@ -214,21 +214,19 @@ export async function foregroundApp() {
 }
 
 // A generic local alert avoids exposing the active app or camera caption on the lock screen.
-export async function notifyBreak() {
-  if (mac)
-    return apple(
-      'display notification "Time to stretch and rest your eyes." with title "Athena · Break time"'
-    );
+export async function notifyBreak(kind) {
+  const agenda = kind === 'agenda';
+  const title = agenda ? 'Athena · Today' : 'Athena · Break time';
+  const message = agenda
+    ? 'An item is due. Open Today in Athena.'
+    : 'Time to stretch and rest your eyes.';
+  if (mac) return apple(`display notification "${message}" with title "${title}"`);
   if (win)
     return powershell(`Add-Type -AssemblyName System.Windows.Forms
 $icon = New-Object System.Windows.Forms.NotifyIcon
 $icon.Icon = [System.Drawing.SystemIcons]::Information
 $icon.Visible = $true
-try { $icon.ShowBalloonTip(4000, 'Athena', 'Time to stretch and rest your eyes.', [System.Windows.Forms.ToolTipIcon]::Info)
+try { $icon.ShowBalloonTip(4000, '${title}', '${message}', [System.Windows.Forms.ToolTipIcon]::Info)
 Start-Sleep -Seconds 4 } finally { $icon.Dispose() }`);
-  return run('notify-send', [
-    '--app-name=Athena',
-    'Athena · Break time',
-    'Time to stretch and rest your eyes.'
-  ]);
+  return run('notify-send', ['--app-name=Athena', title, message]);
 }

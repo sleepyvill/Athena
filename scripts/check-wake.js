@@ -80,7 +80,26 @@ try {
   await page.goto('http://127.0.0.1:' + server.address().port + '/#' + hub.ownerKey);
   await page.waitForSelector('#status.on');
   assert.equal(await page.evaluate(() => window.streams.length), 0);
-  if (process.argv.includes('--timeout')) {
+  if (process.argv.includes('--today')) {
+    page.on('response', async (r) => {
+      if (r.url().endsWith('/api/listen')) console.log('Synthetic transcript', await r.json());
+    });
+    await page.click('#mic');
+    await page.waitForSelector('#mic[data-mode=listen]');
+    await play('Remind me to water the plants.');
+    await page.waitForSelector('#timeChoices');
+    await page.waitForSelector('#followTimer:not([hidden])');
+    await play('In ten minutes.');
+    await page.waitForSelector('#timeChoices', { state: 'hidden' });
+    await page.waitForSelector('#reply:has-text("I’ll remind you")');
+    const [item] = hub.agenda.entries('owner');
+    assert.equal(item.kind, 'reminder');
+    assert.match(item.title, /water the plants/i);
+    assert.equal(item.due - item.created, 600000);
+    assert.equal(asked.length, 2);
+    assert.deepEqual(errors, []);
+    console.log('Voice reminder and hands-free scheduling follow-up passed.');
+  } else if (process.argv.includes('--timeout')) {
     await page.click('[data-panel=settings]');
     assert.equal(await page.isChecked('#handsfree'), true);
     assert.equal(await page.inputValue('#followSeconds'), '20');

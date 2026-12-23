@@ -4,6 +4,13 @@ export function shortcuts(s, ui) {
   const available = s.engines.hearing && s.engines.wake;
   const rows = [
     [
+      'today',
+      'calendar-days',
+      'Today',
+      'Tasks and timers',
+      'reminders focus study list agenda planner to do routines daily briefing pomodoro'
+    ],
+    [
       'connect',
       'paperclip',
       'Connect',

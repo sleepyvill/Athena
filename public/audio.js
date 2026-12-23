@@ -11,6 +11,7 @@ let context,
   tracks,
   end,
   player,
+  hold,
   version = 0;
 export function wake() {
   context ??= new AudioContext();
@@ -25,8 +26,25 @@ export async function openAudio() {
   if (context.state !== 'running') throw new Error('Tap the mic or a voice preview to enable sound.');
   return context;
 }
+// Pause only the reply. Wake detection and microphone capture share this AudioContext.
+export function pauseSpeech(paused) {
+  if (paused && !hold) {
+    let release;
+    const ready = new Promise((resolve) => {
+      release = resolve;
+    });
+    hold = { ready, release };
+    player?.pause();
+    level();
+  } else if (!paused && hold) {
+    hold.release();
+    hold = null;
+  }
+}
+
 export function silence() {
   version++;
+  pauseSpeech(false);
   if (player) {
     player.stop();
     player = null;
@@ -207,35 +225,55 @@ export async function play(text, profile, request, onStart) {
       if (current !== version) break;
       if (buffer instanceof Error) throw buffer;
       next = pieces.length && load(pieces.shift());
-      const source = context.createBufferSource();
-      const analyser = context.createAnalyser();
-      analyser.fftSize = 1024;
-      source.buffer = buffer;
-      source.playbackRate.value = 0.965;
-      source.connect(analyser).connect(context.destination);
-      const data = new Float32Array(analyser.fftSize);
-      const update = () => {
-        if (player !== source) return;
-        analyser.getFloatTimeDomainData(data);
-        level(rms(data) * 7, true);
-        requestAnimationFrame(update);
-      };
-      await new Promise((resolve) => {
-        source.onended = resolve;
-        source.start(0, startOffset(buffer));
-        player = source;
-        update();
-        onStart?.();
-        onStart = undefined;
-      });
-      if (player === source) {
-        player = null;
-        // Adjacent audio chunks are part of the same spoken reply.
-        if (next) level(0, true);
+      let offset = startOffset(buffer);
+      while (offset < buffer.duration && current === version) {
+        while (hold && current === version) await hold.ready;
+        if (current !== version) break;
+        const source = context.createBufferSource();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 1024;
+        source.buffer = buffer;
+        source.playbackRate.value = 0.965;
+        source.connect(analyser).connect(context.destination);
+        const data = new Float32Array(analyser.fftSize);
+        const started = context.currentTime;
+        let resumeFrom = buffer.duration;
+        const playing = {
+          stop: () => source.stop(),
+          pause() {
+            resumeFrom = offset + Math.max(0, context.currentTime - started) * source.playbackRate.value;
+            player = null;
+            source.stop();
+          }
+        };
+        const update = () => {
+          if (player !== playing) return;
+          analyser.getFloatTimeDomainData(data);
+          level(rms(data) * 7, true);
+          requestAnimationFrame(update);
+        };
+        await new Promise((resolve) => {
+          source.onended = resolve;
+          source.start(0, offset);
+          player = playing;
+          update();
+          onStart?.();
+          onStart = undefined;
+        });
+        source.disconnect();
+        analyser.disconnect();
+        offset = resumeFrom;
+        if (player === playing) {
+          player = null;
+          if (next) level(0, true);
+        }
       }
     }
   } finally {
-    if (current === version) level();
+    if (current === version) {
+      pauseSpeech(false);
+      level();
+    }
   }
 }
 
@@ -251,4 +289,24 @@ export function cue() {
   tone.connect(gain).connect(context.destination);
   tone.start(now);
   tone.stop(now + 0.16);
+}
+
+// A short, quiet pair of notes. Never start an audio context from a timer.
+export function chime() {
+  if (context?.state !== 'running') return;
+  for (const [delay, hz] of [
+    [0, 523.25],
+    [0.15, 783.99]
+  ]) {
+    const tone = context.createOscillator();
+    const gain = context.createGain();
+    const start = context.currentTime + delay;
+    tone.frequency.value = hz;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(0.055, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.52);
+    tone.connect(gain).connect(context.destination);
+    tone.start(start);
+    tone.stop(start + 0.55);
+  }
 }
