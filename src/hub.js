@@ -44,6 +44,7 @@ import { readClipboard } from './desktop-capability.js';
 import { createLetters } from './letter.js';
 import { ingestFolder } from './docs.js';
 import { createVault } from './vault.js';
+import { summarizeReceipts, exportReceipts, formatReceiptsSummary } from './receipts.js';
 import { composeFocusReceipt, focusFacts } from './focus.js';
 
 const token = () => randomBytes(32).toString('hex');
@@ -402,6 +403,7 @@ export function createHub(
             })(),
             focusReceipt: db.focusReceipts?.at?.(-1) || null,
             vault: { path: vault.getPath() },
+            receiptsSummary: summarizeReceipts(db),
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -1057,6 +1059,9 @@ export function createHub(
         reply: hits.length ? hits.map((h) => h.title + ' — ' + h.feed).join(' · ').slice(0, 480) + '.' : 'Nothing in your feeds matches that.'
       };
     }
+    if (/^(?:receipts summary|action audit|action receipts|what have you done)[?.!]*$/i.test(simple)) {
+      return { reply: formatReceiptsSummary(summarizeReceipts(db)) };
+    }
     if (/^(?:how did my (?:last )?focus(?: (?:session|block))? go|focus receipt|how was (?:my|the) focus(?: session)?|my last focus(?: session)?)[?.!]*$/i.test(simple)) {
       const receipt = db.focusReceipts?.[db.focusReceipts.length - 1];
       return { reply: receipt ? receipt.text : 'No completed focus sessions yet. Start one in Today, then finish it.' };
@@ -1630,7 +1635,11 @@ export function createHub(
       check(skill, 'Unknown or invalid skill.');
       return dispatch(id, skillCommand(skill, id));
     }
-    if (op === 'receipts') return { receipts: db.receipts.slice(-50) };
+    if (op === 'receipts') {
+      if (body.action === 'summary') return summarizeReceipts(db);
+      if (body.action === 'export') return exportReceipts(db, { format: body.format === 'json' ? 'json' : 'ndjson', clock: clock ? () => clock() : () => new Date() });
+      return { receipts: db.receipts.slice(-50), summary: summarizeReceipts(db) };
+    }
     if (op === 'clipboard') {
       if (body.action === 'list' || body.action === 'search')
         return { items: clipboard.list(body.action === 'search' ? body.q : ''), enabled: db.profile.clipboardHistory === true };

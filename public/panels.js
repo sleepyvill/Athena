@@ -302,6 +302,9 @@ export function renderPanel(name, s, ui) {
         <input id="dndMinutes" type="number" min="1" max="1440" value="60">
         <button type="button" id="saveDnd" class="wide">${icon('bell')} Quiet mode on</button>
         <button type="button" id="clearDnd" class="wide">Quiet mode off</button>
+        <h3>Action receipts</h3>
+        <p>${escape(`${s.receiptsSummary?.total ?? 0} recorded · ${s.receiptsSummary?.ok ?? 0} ok · ${s.receiptsSummary?.failed ?? 0} failed`)}</p>
+        <button type="button" id="downloadReceipts" class="wide">${icon('shield-check')} Download receipts (NDJSON)</button>
         <h3>MCP client</h3>
         <div id="mcpServerList">${
           (s.mcpServers || [])
@@ -614,6 +617,18 @@ export function renderPanel(name, s, ui) {
           await refresh(true);
           open('settings');
         });
+      click('#downloadReceipts', async () => {
+        const result = await request('receipts', { action: 'export', format: 'ndjson' });
+        const url = URL.createObjectURL(new Blob([result.data], { type: 'application/x-ndjson' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = result.filename;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        notify('Exported ' + result.count + ' receipts · sha256 ' + result.sha256.slice(0, 12) + '…');
+      });
       click('#saveVault', async () => {
         const path = $('#vaultPath').value.trim();
         if (!path) throw new Error('Enter a vault folder path.');

@@ -15,9 +15,13 @@ Status key: queued / debated / building / shipped / killed. Only strong ideas st
 | 9 | Signed action receipts export / audit download | (d) security | queued | receipts ring exists; export tool |
 | 10 | `npm audit` + dependency review + security hardening pass | (d) security | shipped | 0 vulns; timing-safe MCP auth + strict extension origins shipped cycle 2 |
 | 11 | Vault markdown export (Obsidian-compatible) for memories, Inbox, journal/habits, notebook, letters | (a) external: voice-tracker/Obsidian PKM + local-first | shipped | cycle 6; writes only `<vault>/Athena/`, atomic, slug-safe, no deletes; tests cover all sections + path safety |
-| 12 | Receipts audit export (NDJSON/JSON + sha256) for actions | (d) security / trust | queued | Builder: audit trail for Policy Desk; Skeptic: small audience, but cheap and honest; Judge: SHIP small |
+| 12 | Receipts audit export (NDJSON/JSON + sha256) for actions | (d) security / trust | shipped | cycle 7; summary/export ops, Settings download, voice summary |
 | 13 | Inbox timeline search UI + ambient caption browsing | (c) UX | queued | Builder: timeline only voice/API today; Skeptic: low frequency; Judge: SHIP if compact |
 | 14 | Hub monolith extraction phase 1: split respond intents/ops helpers out of hub.js | (d) debt | queued | Builder: 2000+ line hub slows review; Skeptic: refactor risk without behavior change — need full tests; Judge: REWORK into small pure-module extractions + tests |
-| 15 | Voice “Close the day” check-in flow (summary + open journal + optional prompt) | (b) original | queued | Builder: ritual ties journal/dream; Skeptic: duplicates notebook + journal UI; Judge: KILL unless distinct interaction |
-| 16 | Backup snapshot export (redacted config + SQLite copy) | (d) resilience | queued | Builder: self-hosted trust; Skeptic: risks leaking keys if naive; Judge: KILL for now — keys mixed in .local |
+| 15 | Voice “Close the day” check-in flow (summary + open journal + optional prompt) | (b) original | killed | duplicate of notebook + journal UI |
+| 16 | Backup snapshot export (redacted config + SQLite copy) | (d) resilience | killed | key-safety risk; .local mixes secrets |
+| 17 | Speech dictionary / misheard-phrase aliases applied to STT before routing + chat | (a) external: isair/jarvis custom dictionary + (c) friction | queued | Builder: frequent misheard names/commands fixed once; Skeptic: could surprise hide meaning; Judge: SHIP with exact-phrase whole-word replacement, list UI, off switch |
+| 18 | Home Assistant entity discovery/import in Settings (`/api/states` → device list) | (a) external smart-home + (d) weakness: manual entity entry | queued | Builder: removes token/entity typing errors; Skeptic: untrusted JSON size/SSRF; Judge: REWORK fetch only configured HA URL, cap 500 entities, filter light/switch/input_boolean |
+| 19 | “Read what I copied” voice command (clipboard text → TTS via existing reply pipeline, secret refusal) | (b) original + (c) friction | queued | Builder: quick accessibility win; Skeptic: small; Judge: SHIP small with cap 600 chars + secret heuristic |
+
 
