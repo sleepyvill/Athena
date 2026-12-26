@@ -98,4 +98,13 @@ Base: 3e3329c (v1.8.0)
   - Live host restarted after src edit; `/` 200; live-check with `.local/owner.key` clean.
 - Verdict: SHIPPED. Next: Cycle 12 — #19 read-what-I-copied (small) or #20 dynamic help / #21 vault auto-mirror / #14 hub extraction.
 
-## Cycle 12 — pending
+## Cycle 12 — dynamic “What can I ask?” help (#20)
+
+- 06:01–06:04:05+08:00:
+  - Debate #20: Builder — the old fixed help line ignores devices/routines/skills taught since; Skeptic — docs overlap, voice length; Judge — SHIP live-derived examples, max 7 examples + 6 extras, ≤900 chars, local only.
+  - SHIPPED `ac94fc9`: `src/help.js` `buildHelp` prioritizes dynamic examples (first device, first routine, first valid skill phrase) ahead of base commands, and adds feature hints only when configured (weather/calendar/feeds/loops/aliases/watchwords/MCP); hub voice help handler awaits `skillsReady`, uses visible devices for the caller, owner-only extras. Tests: `test/help.test.js` unit + hub with installed routine/skill/device (caught and fixed a slice bug dropping the skill example). **232/232 tests**, browser suite pass.
+  - Queue #20 shipped; added #23 “promote repeated receipts into a Skill Card draft” so strong queued count stays 5 (#14,#19,#21,#22,#23).
+  - Live `127.0.0.1:47831` restarted after src change; `/` 200; live-check clean with `.local/owner.key`.
+- Verdict: SHIPPED. Next: Cycle 13 — #19 read clipboard aloud or hardening/refactor cadence (#14 hub extraction) due.
+
+## Cycle 13 — pending
