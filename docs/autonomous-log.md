@@ -141,4 +141,13 @@ Base: 3e3329c (v1.8.0)
   - Live host restarted with fresh background process (`/` 200, live-check clean with `.local/owner.key`).
 - Verdict: SHIPPED. Next: Cycle 17 — #21 vault auto-mirror or #27 flexible snooze.
 
-## Cycle 17 — pending
+## Cycle 17 — flexible snooze parsing (#27)
+
+- 06:20–06:22+08:00:
+  - Debate #27: Builder — snooze only accepted 5/10/30 or word presets, ignores “20 minutes”, “2 hours”, “until tomorrow 9am”; Skeptic — parser ambiguity (tail words, clock in past); Judge — SHIP with duration() reuse, parseClock for `until …`, integer bounds 1–2880 minutes, plain hint replies, default 10 unchanged, friendly replies via `length()`.
+  - SHIPPED `59c002e`: `src/agenda.js` snooze case accepts integer 1..2880; voice handler parses `snooze|dismiss [noun] [for <duration>|until <clock>]`, strips `for`, supports minutes/hours/word numbers, rejects bad/out-of-range specs, default 10. Tests added in `test/agenda.test.js`: 20-minute snooze exact due, until tomorrow 9am lands at 09:00, invalid 0 minutes reply, action rejects 0 and 3000. **239/239 tests**, browser suite, `check-today` pass.
+  - Queue #27 shipped; added #28 capture hashtags idea → strong queued count 5 (#21,#22,#23,#26,#28).
+  - Live host restarted with fresh background process; `/` 200; live-check clean. (A live CLI probe created a real “snooze test” timer; cleaned via `stop the snooze test timer`.)
+- Verdict: SHIPPED. Next: Cycle 18 — #21 vault auto-mirror or #22 house status / #23 receipt→Skill draft.
+
+## Cycle 18 — pending
