@@ -280,4 +280,4 @@ Run `TEST_AUDIO=yes npm run test:browser` on Linux after the voice test to inclu
 
 Copyright (c) 2026 Vi (sleepyvill). All rights reserved.
 
-No permission is granted to copy, modify, distribute, host, run, or otherwise use this repository or its assets—for commercial or non-commercial purposes—without prior express written permission. Scraping, text and data mining (TDM), indexing, RAG/dataset inclusion, and AI/ML training, fine-tuning, evaluation, or automated reproduction are strictly prohibited. See [LICENSE](LICENSE) for full terms.
+You may clone, install, and run this project as-is strictly for your own personal, private, non-commercial use. You may **not** copy, reuse, modify, fork, redistribute, host for others, or incorporate any part of it into your own code, projects, products, or services without prior express written permission. Scraping, text and data mining (TDM), indexing, RAG/dataset inclusion, and AI/ML training, fine-tuning, evaluation, or automated reproduction are strictly prohibited. See [LICENSE](LICENSE) for full terms.
