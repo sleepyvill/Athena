@@ -51,4 +51,15 @@ Base: 3e3329c (v1.8.0)
 - 05:44–05:47:41+08:00: SHIPPED `35bba77` (vault export) — `src/vault.js` `resolveVaultPath/exportVault/createVault`, journal `exportAll()`, hub ops `vault setPath/export`, voice “Export vault”, Settings section. Writes only `<vault>/Athena/**`, path traversal stripped, atomic temp+rename, no deletes; creates Memories/memories.md, Inbox notes (last 300, frontmatter tags), Journal days + habit checkboxes + reviews, Notebook pages, Letters, Skills lanes. Tests: `test/vault.test.js` (all sections, idempotence, path safety/config) + hub integration test. **222/222 pass**, browser suite, UI smoke, walkthrough clean.
 - Verdict: SHIPPED. Next: Cycle 7 — remaining queued strong ideas: #12 receipts export, #13 timeline search UI, #14 hub extraction, #15 day-close (likely KILL) — queue still has 4 strong; refill before/while Cycle 7.
 
-## Cycle 7 — pending
+## Cycle 7 — ideation refill + receipts audit export + live server check
+
+- 05:48–05:52+08:00:
+  - Lens c Playwright walkthrough of Insights/Devices/Memory/Screen/Model panels with temp hub + learning enabled → all open clean, 0 pageerrors, 0 bad responses. Learning panel only reachable through Settings → Learning preferences (expected).
+  - Lens d + lens a refill: added strong queued ideas #17 speech dictionary aliases (from isair/jarvis), #18 Home Assistant entity discovery, #19 read-what-I-copied; #15/#16 marked killed. Queue now has 5 strong queued (#13,#14,#17,#18,#19).
+  - Debate #12 receipts export: Builder — trust/audit for Policy Desk; Skeptic — small audience but cheap; Judge — SHIP.
+  - SHIPPED `ef81fe6`: `src/receipts.js` `summarizeReceipts/exportReceipts/formatReceiptsSummary` (per-source/scope/verified counts, NDJSON/JSON, SHA-256, filename); hub `receipts summary/export`; voice “Receipts summary” / “Action audit”; Settings → Action receipts download button; `state.receiptsSummary`. Tests: `test/receipts.test.js` (counts, hash equality, formats, empty, hub ops/voice).
+  - Live server on 127.0.0.1:47831 restarted (pid background, private link not echoed); `/`, `/icons.svg`, `/inbox.js`, `/sw.js`, `/settings-extra.js`, `/overlay.js`, `/onspeech.js` all 200; headless Playwright with `.local/owner.key` reached `#status.on`, opened Settings, confirmed all new sections present, 0 pageerrors, 0 bad responses.
+- QA: **224/224 tests**, browser suite, UI smoke, walkthroughs, live check pass.
+- Verdict: SHIPPED. Next: Cycle 8 — #13 timeline search UI or #14 hub extraction (hardening cadence due).
+
+## Cycle 8 — pending
