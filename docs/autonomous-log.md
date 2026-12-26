@@ -116,4 +116,12 @@ Base: 3e3329c (v1.8.0)
   - Live `127.0.0.1:47831` restarted after src change; `/` 200; live-check clean.
 - Verdict: SHIPPED. Next: Cycle 14 — fresh ideation refill + hardening/refactor cadence (#14 hub extraction) or #21 vault auto-mirror.
 
-## Cycle 14 — pending
+## Cycle 14 — ideation refill + hub extraction phase 1 (#14)
+
+- 06:07–06:09:06+08:00:
+  - Ideation: GitHub scan for new local-first assistant repos returned no fresh strong hits; added original/adapted queued items #24 `npm run ask` CLI client (local owner key, scripting/terminal UX) and #25 device groups (“all lights off”, bounded members, strictest scope). Queue strong count back to 5 (#21,#22,#23,#24,#25).
+  - Debate #14: Builder — hub.js grew past 2200 lines and mixed owner host ops with transport/auth; Skeptic — pure refactor can silently change error text/permissions; Judge — REWORK into exact-move module with existing behavior and full test suite.
+  - SHIPPED `75a5a1e`: new `src/hostops.js` `createHostOps({db,save,clock,state,capture,clipboard,aliases,vault,letters,acorns,watchwords,governor,pallas,almanac,checkAlmanac})` handles 16 owner-only op groups (receipts, clipboard, timeline, docs, ha, aliases, vault, focus, dnd, letters, watchwords, almanac, memorySearch, pallas, acorns, proactive) returning `undefined` when unhandled; hub delegates once after owner check, keeps mcpInfo. `git diff --stat`: hub.js +20/−150 lines. All 233 tests pass without changes; browser suite, UI smoke, walkthrough, live check pass (host restarted, `/` 200, 0 errors).
+- Verdict: SHIPPED phase 1 refactor. Next: Cycle 15 — #21 vault auto-mirror or #24 `ask` CLI.
+
+## Cycle 15 — pending
