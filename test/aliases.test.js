@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAliases } from '../src/aliases.js';
+import { createHub } from '../src/hub.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+test('aliases: whole-phrase case-insensitive replace, longest first, boundaries, CRUD', () => {
+  const db = {};
+  let saves = 0;
+  const a = createAliases({ db, save: () => saves++, clock: () => new Date(1000) });
+  const one = a.add('New York', 'New York City');
+  a.add('new york city', 'NYC');
+  a.add('lab', 'laboratory');
+  assert.equal(a.list().length, 3);
+  assert.equal(a.list()[0].from, 'new york city', 'sorted longest first');
+  assert.equal(a.apply('fly to new york tomorrow'), 'fly to New York City tomorrow');
+  assert.equal(a.apply('Fly to New York City, then lab work'), 'Fly to NYC, then laboratory work');
+  assert.equal(a.apply('collaboratory'), 'collaboratory', 'no match inside word');
+  assert.equal(a.apply('the labrador'), 'the labrador');
+  assert.throws(() => a.add('x', 'y'), /2\+ characters/);
+  assert.throws(() => a.add('lab', 'other'), /already exists/);
+  assert.throws(() => a.add('lab', 'lab'), /same as the phrase/);
+  assert.equal(a.removeByFrom('lab'), true);
+  assert.equal(a.remove(one.id), true);
+  assert.equal(a.apply('new york city'), 'NYC');
+  a.clear();
+  assert.equal(a.list().length, 0);
+  assert.ok(saves > 0);
+});
+
+test('aliases through hub: voice set/list/remove and applied before routing', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'athena-alias-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir);
+  const before = await hub.handle('owner', 'ask', { text: 'what time is it' });
+  assert.match(before.reply, /It's/);
+  const added = await hub.handle('owner', 'ask', { text: 'alias "what time is it" to "what day is it"' });
+  assert.match(added.reply, /Alias saved/);
+  const state = await hub.handle('owner', 'state', {});
+  assert.equal(state.aliases.length, 1);
+  const after = await hub.handle('owner', 'ask', { text: 'What time is it?' });
+  assert.match(after.reply, /Today is /, 'routed to date after alias replacement');
+  const listed = await hub.handle('owner', 'ask', { text: 'aliases' });
+  assert.match(listed.reply, /what time is it.*what day is it/);
+  const opAdd = await hub.handle('owner', 'aliases', { action: 'add', from: 'calc', to: 'calculator' });
+  assert.equal(opAdd.item.from, 'calc');
+  const removed = await hub.handle('owner', 'ask', { text: 'forget alias what time is it' });
+  assert.match(removed.reply, /Forgot alias/);
+  const back = await hub.handle('owner', 'ask', { text: 'what time is it?' });
+  assert.match(back.reply, /It's/);
+});

@@ -45,6 +45,7 @@ import { createLetters } from './letter.js';
 import { ingestFolder } from './docs.js';
 import { createVault } from './vault.js';
 import { summarizeReceipts, exportReceipts, formatReceiptsSummary } from './receipts.js';
+import { createAliases } from './aliases.js';
 import { composeFocusReceipt, focusFacts } from './focus.js';
 
 const token = () => randomBytes(32).toString('hex');
@@ -118,6 +119,7 @@ export function createHub(
   if (!existsSync(mcpFile)) writeFileSync(mcpFile, token(), { flag: 'wx', mode: 0o600 });
   const mcpKey = readFileSync(mcpFile, 'utf8').trim();
   const loops = createLoops(db, save, clock);
+  const aliases = createAliases({ db, save, clock: clock ? () => clock() : () => new Date() });
   const speakers = createSpeakers({ db, save, clock });
   const push = createPush({ db, save, dir: directory, clock: clock ? () => clock() : () => new Date() });
   const governor = createGovernor({ db, save, clock: clock ? () => clock() : () => new Date() });
@@ -404,6 +406,7 @@ export function createHub(
             focusReceipt: db.focusReceipts?.at?.(-1) || null,
             vault: { path: vault.getPath() },
             receiptsSummary: summarizeReceipts(db),
+            aliases: aliases.list(),
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -737,8 +740,10 @@ export function createHub(
     return result;
   }
   async function ask(id, body, linked) {
-    const text = body.text?.trim();
-    check(text && text.length <= 1500, 'Enter a message of up to 1,500 characters.');
+    const rawText = body.text?.trim();
+    check(rawText && rawText.length <= 1500, 'Enter a message of up to 1,500 characters.');
+    const skipAlias = /^(?:correct |alias |forget alias|remove alias|delete alias)/i.test(rawText);
+    const text = skipAlias ? rawText : aliases.apply(rawText);
     const simple = text.replace(/^(?:hey[, ]+)?athena[, ]+/i, '').trim();
     if (id === 'owner' && /^(?:pause|stop|disable) (?:automatic )?learning[.!]?$/i.test(simple)) {
       await handle(id, 'learning', { enabled: false });
@@ -783,6 +788,32 @@ export function createHub(
     return result;
   }
   async function respond(id, body, text, simple, linked) {
+    const aliasBody = simple.match(/^(?:alias|correct)\s+(.+)$/i);
+    if (aliasBody && id === 'owner') {
+      const parts = aliasBody[1].match(/^(.+?)\s+(?:to|as|means?)\s+(.+)$/i);
+      const unquote = (s) => s.trim().replace(/^["'“”]+|["'“”]+$/g, '').trim();
+      if (parts) {
+        try {
+          const item = aliases.add(unquote(parts[1]), unquote(parts[2]));
+          return { reply: 'Alias saved: “' + item.from + '” → “' + item.to + '”.' };
+        } catch (e) {
+          return { reply: e.message };
+        }
+      }
+    }
+    const aliasForget = simple.match(/^(?:forget|remove|delete) alias\s+(.+)$/i);
+    if (aliasForget && id === 'owner') {
+      const from = aliasForget[1].trim().replace(/^["'“”]+|["'“”]+$/g, '').trim();
+      return { reply: aliases.removeByFrom(from) ? 'Forgot alias “' + from.toLowerCase() + '”.' : 'No such alias.' };
+    }
+    if (/^(?:aliases|list aliases|speech dictionary|my aliases)[?.!]*$/i.test(simple)) {
+      const list = aliases.list();
+      return {
+        reply: list.length
+          ? 'Aliases: ' + list.slice(0, 10).map((a) => '“' + a.from + '” → “' + a.to + '”').join('; ') + '.'
+          : 'No speech aliases yet. Say “alias <phrase> to <replacement>”.'
+      };
+    }
     const saveThis = simple.match(/^(?:please )?remember (?:that )?(.+)$/i);
     if (saveThis) {
       memorize(id, saveThis[1]);
@@ -1665,6 +1696,23 @@ export function createHub(
         return { ...report, inbox: capture().count({ space: 'shared' }) };
       }
       throw new InputError('Unknown docs action.');
+    }
+    if (op === 'aliases') {
+      try {
+        if (body.action === 'add') return { item: aliases.add(body.from, body.to), state: state(id) };
+        if (body.action === 'remove') {
+          if (body.id) aliases.remove(body.id);
+          else aliases.removeByFrom(body.from || '');
+          return state(id);
+        }
+        if (body.action === 'clear') {
+          aliases.clear();
+          return state(id);
+        }
+      } catch (e) {
+        throw new InputError(e.message || 'Alias request failed.');
+      }
+      return { aliases: aliases.list() };
     }
     if (op === 'vault') {
       if (body.action === 'setPath') {

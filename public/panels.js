@@ -386,7 +386,20 @@ export function renderPanel(name, s, ui) {
         <p>Mirror memories, Inbox notes, journal, notebook, letters and skill notes into <code>&lt;vault&gt;/Athena/</code>. Athena only writes there and never deletes existing files.</p>
         <label for="vaultPath">Vault folder</label><input id="vaultPath" maxlength="300" placeholder="~/Documents/Obsidian" value="${escape(s.vault?.path || '')}">
         <button type="button" id="saveVault" class="wide">${icon('folder')} Save vault path</button>
-        <button type="button" id="exportVault" class="wide">${icon('arrow-up-right')} Export to vault now</button>`
+        <button type="button" id="exportVault" class="wide">${icon('arrow-up-right')} Export to vault now</button>
+        <h3>Speech dictionary</h3>
+        <p>Whole-phrase aliases applied to recognized or typed text before commands and chat. “alias new york to New York City”.</p>
+        <div id="aliasList">${
+          (s.aliases || [])
+            .map(
+              (a) =>
+                `<div class="row">“${escape(a.from)}” → “${escape(a.to)}”<button type="button" data-removealias="${escape(a.id)}" aria-label="Remove alias">${icon('x')}</button></div>`
+            )
+            .join('') || '<p>No aliases yet.</p>'
+        }</div>
+        <label for="aliasFrom">When speech sounds like</label><input id="aliasFrom" maxlength="80" placeholder="new york">
+        <label for="aliasTo">Replace with</label><input id="aliasTo" maxlength="80" placeholder="New York City">
+        <button type="button" id="addAlias" class="wide">${icon('plus')} Add alias</button>`
           : ''
       }
       <h3>Animation</h3>
@@ -629,6 +642,21 @@ export function renderPanel(name, s, ui) {
         setTimeout(() => URL.revokeObjectURL(url), 2000);
         notify('Exported ' + result.count + ' receipts · sha256 ' + result.sha256.slice(0, 12) + '…');
       });
+      click('#addAlias', async () => {
+        const from = $('#aliasFrom').value.trim();
+        const to = $('#aliasTo').value.trim();
+        if (!from || !to) throw new Error('Enter both the phrase and its replacement.');
+        await request('aliases', { action: 'add', from, to });
+        await refresh(true);
+        open('settings');
+        notify('Alias added.');
+      });
+      for (const b of target.querySelectorAll('[data-removealias]'))
+        b.onclick = run(async () => {
+          await request('aliases', { action: 'remove', id: b.dataset.removealias });
+          await refresh(true);
+          open('settings');
+        });
       click('#saveVault', async () => {
         const path = $('#vaultPath').value.trim();
         if (!path) throw new Error('Enter a vault folder path.');
