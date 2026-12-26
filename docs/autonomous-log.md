@@ -32,4 +32,10 @@ Base: 3e3329c (v1.8.0)
 - QA: 216/216 tests, browser suite, walkthrough pass.
 - Verdict: SHIPPED. Next cycle: look at original "focus companion" or real-user friction in Learning/Insights.
 
-## Cycle 4 — pending
+## Cycle 4 — Focus companion receipt
+
+- 05:41–05:44+08:00: `src/focus.js` pure facts/composition; hub intercepts completed focus (`nextSession`/`done`) and stores last 10 receipts with tasks done in window, deduped timeline captions, watchword hits; voice “How did my focus go?”, op `focus list/latest`, Today receipt card for 24h, gated push. Tests cover window boundaries and full hub session lifecycle.
+- QA: 216+2 tests, browser suite, walkthrough pass.
+- Verdict: SHIPPED. Next: Cycle 5 refactor (hub.js monolith extraction) or MCP planner capability.
+
+## Cycle 5 — pending

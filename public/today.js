@@ -178,7 +178,8 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
       JSON.stringify(data.weather) !== JSON.stringify(state?.weather) ||
       JSON.stringify(data.journal) !== JSON.stringify(state?.journal) ||
       JSON.stringify(data.dream) !== JSON.stringify(state?.dream) ||
-      JSON.stringify(data.letter) !== JSON.stringify(state?.letter);
+      JSON.stringify(data.letter) !== JSON.stringify(state?.letter) ||
+      JSON.stringify(data.focusReceipt) !== JSON.stringify(state?.focusReceipt);
     if (data?.solo !== state?.solo) previousDue = undefined;
     data = state;
     if (changed || !tick) pulse(changed);
@@ -196,6 +197,7 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
      <p id="briefing" hidden></p>
      <div id="dayExtras"></div>
      <div id="session"></div>
+     <div id="focusReceiptCard"></div>
      <form id="addPlan">
       <div id="planKinds">${['task', 'reminder', 'timer'].map((k) => `<button type="button" data-kind="${k}">${titles[k]}</button>`).join('')}</div>
       <div id="editHeading" hidden><strong>Edit item</strong><button type="button" id="editCancel">Cancel</button></div>
@@ -405,6 +407,14 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
                 </div>`;
               })
               .join('')
+          : '';
+      }
+      const focusReceiptBox = $('#focusReceiptCard');
+      if (focusReceiptBox) {
+        const receipt = data.focusReceipt;
+        const fresh = receipt && now() - receipt.at < 24 * 3600000;
+        focusReceiptBox.innerHTML = fresh
+          ? `<div class="dreamPage"><strong>Focus receipt · ${esc(receipt.title)}</strong><p>${esc(receipt.text)}</p></div>`
           : '';
       }
       const journalBox = $('#journalCard');

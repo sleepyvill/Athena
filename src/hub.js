@@ -43,6 +43,7 @@ import { looksSecret } from './clipboard.js';
 import { readClipboard } from './desktop-capability.js';
 import { createLetters } from './letter.js';
 import { ingestFolder } from './docs.js';
+import { composeFocusReceipt, focusFacts } from './focus.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -397,6 +398,7 @@ export function createHub(
               const until = Number(db.dndUntil) || 0;
               return { active: until > nowMs, until: until > nowMs ? until : 0 };
             })(),
+            focusReceipt: db.focusReceipts?.at?.(-1) || null,
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -1028,6 +1030,10 @@ export function createHub(
         reply: hits.length ? hits.map((h) => h.title + ' — ' + h.feed).join(' · ').slice(0, 480) + '.' : 'Nothing in your feeds matches that.'
       };
     }
+    if (/^(?:how did my (?:last )?focus(?: (?:session|block))? go|focus receipt|how was (?:my|the) focus(?: session)?|my last focus(?: session)?)[?.!]*$/i.test(simple)) {
+      const receipt = db.focusReceipts?.[db.focusReceipts.length - 1];
+      return { reply: receipt ? receipt.text : 'No completed focus sessions yet. Start one in Today, then finish it.' };
+    }
     const quietSet = simple.match(/^(?:quiet mode|do not disturb|dnd)(?: for (\d{1,3})\s*(minutes?|mins?|hours?|hrs?))?[.!]*$/i);
     if (quietSet) {
       let minutes = 60;
@@ -1358,7 +1364,42 @@ export function createHub(
     if (op === 'agenda') {
       check(body.solo === solo(id), 'Your chat changed. Reopen Today.');
       if (body.action === 'brief') return { reply: briefText(id) };
+      const beforeItem =
+        id === 'owner' && body.id ? (space(id).agenda || []).find((t) => t.id === body.id) : null;
       agenda.change(id, body);
+      if (
+        id === 'owner' &&
+        beforeItem &&
+        beforeItem.kind === 'focus' &&
+        ['nextSession', 'done'].includes(body.action)
+      ) {
+        const endMs = clock ? +clock() : Date.now();
+        const facts = focusFacts({
+          startedAt: beforeItem.created,
+          endedAt: endMs,
+          agenda: space(id).agenda || [],
+          timeline: capture().timelineRecent({ since: beforeItem.created, limit: 30 }),
+          hits: watchwords.hits({ limit: 50 })
+        });
+        const minutes = Math.max(1, Math.round((beforeItem.duration || endMs - beforeItem.created) / 60000));
+        const entry = {
+          id: crypto.randomUUID(),
+          at: endMs,
+          title: beforeItem.title || 'Focus',
+          minutes,
+          ...facts,
+          text: composeFocusReceipt({ title: beforeItem.title || 'Focus', minutes, ...facts })
+        };
+        db.focusReceipts = [...(db.focusReceipts || []), entry].slice(-10);
+        save();
+        pushNotify({
+          title: 'Athena · Focus receipt',
+          body: entry.text.slice(0, 320),
+          tag: 'dream',
+          category: 'insight',
+          urgency: 1
+        }).catch(() => {});
+      }
       return {};
     }
     if (op === 'space') {
@@ -1563,6 +1604,11 @@ export function createHub(
         return { ...report, inbox: capture().count({ space: 'shared' }) };
       }
       throw new InputError('Unknown docs action.');
+    }
+    if (op === 'focus') {
+      const receipts = db.focusReceipts || [];
+      if (body.action === 'list') return { receipts: [...receipts].reverse() };
+      return { receipt: receipts[receipts.length - 1] || null };
     }
     if (op === 'dnd') {
       const nowMs = clock ? +clock() : Date.now();
