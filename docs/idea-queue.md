@@ -23,9 +23,11 @@ Status key: queued / debated / building / shipped / killed. Only strong ideas st
 | 17 | Speech dictionary / misheard-phrase aliases applied to STT before routing + chat | (a) external: isair/jarvis custom dictionary + (c) friction | shipped | cycle 10; whole-phrase case-insensitive longest-first boundaries, voice/API/Settings; live-routing test |
 | 18 | Home Assistant entity discovery/import in Settings (`/api/states` → device list) | (a) external smart-home + (d) weakness: manual entity entry | shipped | cycle 11; src/ha.js read-only discovery, strict URL/token/size validation, Settings discover+Add, tests with mock fetch |
 | 19 | “Read what I copied” voice command (clipboard text → TTS via existing reply pipeline, secret refusal) | (b) original + (c) friction | queued | Builder: quick accessibility win; Skeptic: small; Judge: SHIP small with cap 600 chars + secret heuristic |
-| 20 | Dynamic “What can I ask?” help generated from devices, routines, skills, feeds and enabled features | (b) original + (c) discoverability | queued | Builder: fixed help line is stale now; Skeptic: docs overlap; Judge: SHIP if examples are live-derived, capped and read locally |
+| 20 | Dynamic “What can I ask?” help generated from devices, routines, skills, feeds and enabled features | (b) original + (c) discoverability | shipped | cycle 12; src/help.js live examples; voice help/what can I ask/commands; hub tests |
 | 21 | Vault auto-mirror: optional scheduled/daily export to configured Obsidian vault | (a) external PKM + (b) original | queued | Builder: manual export easy to forget; Skeptic: timer writing to user folder needs opt-in; Judge: SHIP opt-in toggle, daily once, no deletes |
 | 22 | “How is the house?” voice status summary across Home Assistant devices | (b) original smart-home | queued | Builder: quick read of configured device states; Skeptic: slow HA calls/polling, secrets; Judge: SHIP bounded timeouts, max 5 devices, owner-only, no state storage beyond existing almanac |
+| 23 | Promote repeated action receipts into a Skill Card draft (“save what you just did”) | (a) external: OpenAdapt/CAAL workflow capture + (b) original | queued | Builder: receipts know recent actions; Skeptic: noisy receipts, safety — only deterministic routes/skills, draft shown for review, never auto-saved; Judge: SHIP narrow version with confirm |
+
 
 
 

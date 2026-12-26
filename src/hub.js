@@ -47,6 +47,7 @@ import { createVault } from './vault.js';
 import { summarizeReceipts, exportReceipts, formatReceiptsSummary } from './receipts.js';
 import { createAliases } from './aliases.js';
 import { discoverEntities } from './ha.js';
+import { buildHelp } from './help.js';
 import { composeFocusReceipt, focusFacts } from './focus.js';
 
 const token = () => randomBytes(32).toString('hex');
@@ -789,6 +790,24 @@ export function createHub(
     return result;
   }
   async function respond(id, body, text, simple, linked) {
+    if (/^(?:help|what can i ask|what can you do|show commands|what can you say)[?.!]*$/i.test(simple)) {
+      await skillsReady;
+      const cfg = weather.config();
+      return {
+        reply: buildHelp({
+          devices: visibleDevices(id),
+          routines: id === 'owner' ? routines : [],
+          skills: id === 'owner' ? skills.filter((s) => s.valid) : [],
+          hasWeather: Number.isFinite(cfg.lat),
+          hasCalendar: calendar.summary().length > 0,
+          hasFeeds: feeds.items({ limit: 1 }).length > 0,
+          hasLoops: id === 'owner' && loops.view().items.length > 0,
+          hasAliases: id === 'owner' && aliases.list().length > 0,
+          hasWatchwords: id === 'owner' && watchwords.list().length > 0,
+          hasMcp: id === 'owner' && mcpClient.listServers().length > 0
+        }).reply
+      };
+    }
     const aliasBody = simple.match(/^(?:alias|correct)\s+(.+)$/i);
     if (aliasBody && id === 'owner') {
       const parts = aliasBody[1].match(/^(.+?)\s+(?:to|as|means?)\s+(.+)$/i);
