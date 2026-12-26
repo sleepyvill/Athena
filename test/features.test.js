@@ -815,3 +815,50 @@ test('document import through hub adds searchable inbox notes', async (t) => {
   assert.match(voice.reply, /Launch checklist/);
   await assert.rejects(() => hub.handle('owner', 'docs', { action: 'import', path: join(docsDir, 'nope') }), /does not exist/);
 });
+
+test('MCP client voice commands: search, list tools, call, servers', async (t) => {
+  const dir = temp(t);
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (body.method === 'initialize') return Response.json({ jsonrpc: '2.0', id: body.id, result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'mock', version: '1' } } });
+    if (body.method === 'notifications/initialized') return Response.json({ jsonrpc: '2.0', id: body.id, result: {} });
+    if (body.method === 'tools/list') return Response.json({ jsonrpc: '2.0', id: body.id, result: { tools: [{ name: 'telescope_lookup', description: 'Find telescope details', inputSchema: { type: 'object' } }] } });
+    if (body.method === 'tools/call') return Response.json({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: 'Mirror is clean' }] } });
+    return Response.json({ jsonrpc: '2.0', id: body.id, error: { code: -32601, message: 'no' } });
+  });
+  const hub = createHub(dir);
+  await hub.handle('owner', 'mcpClient', { action: 'add', name: 'Local', url: 'http://127.0.0.1:3999/mcp' });
+  const search = await hub.handle('owner', 'ask', { text: 'search mcp tools for telescope' });
+  assert.match(search.reply, /Local \/ telescope_lookup/);
+  const tools = await hub.handle('owner', 'ask', { text: 'mcp tools for Local' });
+  assert.match(tools.reply, /Local tools: telescope_lookup/);
+  const call = await hub.handle('owner', 'ask', { text: 'mcp call Local telescope_lookup {"id":1}' });
+  assert.equal(call.reply, 'Mirror is clean');
+  const servers = await hub.handle('owner', 'ask', { text: 'mcp servers' });
+  assert.match(servers.reply, /MCP servers: Local/);
+  const bad = await hub.handle('owner', 'ask', { text: 'mcp call Local missing {}' });
+  assert.equal(typeof bad.reply, 'string');
+});
+
+test('MCP server exposes journal, memory search, standup, acorns, letters and watchwords', async (t) => {
+  const dir = temp(t);
+  const hub = createHub(dir);
+  const list = await hub.mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  assert.ok(list.result.tools.length >= 20);
+  const call = async (name, args = {}, id = 2) =>
+    (await hub.mcp.handle({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })).result;
+  const j = await call('athena_journal_add', { mood: 4, note: 'MCP checked in' });
+  assert.match(j.content[0].text, /Journal updated: mood 4, note/);
+  const today = await call('athena_journal_today');
+  assert.match(today.content[0].text, /MCP checked in/);
+  await call('athena_acorns_bury', { text: 'sealed via mcp', days: 3 });
+  const buried = await call('athena_acorns_list');
+  assert.match(buried.content[0].text, /"state": "buried"/);
+  await call('athena_watchword_add', { keyword: 'deploy failed' });
+  const words = await call('athena_watchword_list');
+  assert.match(words.content[0].text, /deploy failed/);
+  const standup = await call('athena_standup');
+  assert.equal(typeof standup.content[0].text, 'string');
+  const letter = await call('athena_letter_latest');
+  assert.match(letter.content[0].text, /letter|No letter/i);
+});

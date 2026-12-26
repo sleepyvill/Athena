@@ -75,6 +75,64 @@ const tools = [
     name: 'athena_skills_list',
     description: 'List installed skills and validation state.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'athena_journal_add',
+    description: 'Add today’s journal mood (1-5), energy (1-5) or note.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        mood: { type: 'integer', minimum: 1, maximum: 5 },
+        energy: { type: 'integer', minimum: 1, maximum: 5 },
+        note: { type: 'string', maxLength: 4000 }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'athena_journal_today',
+    description: 'Read today’s journal and habit check-in.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'athena_memory_search',
+    description: 'Search memories, notes, history, loops and notebook locally.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: 200 } }, required: ['query'], additionalProperties: false }
+  },
+  {
+    name: 'athena_standup',
+    description: 'Read the deterministic daily standup (done tasks, next task, loops, timeline, notebook, calendar).',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'athena_acorns_list',
+    description: 'List buried acorns (sealed notes stay hidden until released).',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'athena_acorns_bury',
+    description: 'Bury a sealed note to surface after N days.',
+    inputSchema: {
+      type: 'object',
+      properties: { text: { type: 'string', maxLength: 1000 }, days: { type: 'integer', minimum: 1, maximum: 365 } },
+      required: ['text'],
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'athena_letter_latest',
+    description: 'Read Pallas’s latest weekly letter.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'athena_watchword_add',
+    description: 'Watch screen captions for a keyword and alert once.',
+    inputSchema: { type: 'object', properties: { keyword: { type: 'string', maxLength: 60 } }, required: ['keyword'], additionalProperties: false }
+  },
+  {
+    name: 'athena_watchword_list',
+    description: 'List active watchwords and recent hits.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
   }
 ];
 const names = new Set(tools.map((t) => t.name));
@@ -158,6 +216,63 @@ export function createMcp({ handle, weather, calendar, capture, clock = () => ne
     if (name === 'athena_skills_list') {
       const state = await handle('state', {});
       return textResult(JSON.stringify((state.skills || []).map(({ slug, name, phrases, valid, mode }) => ({ slug, name, phrases, valid, mode })), null, 2));
+    }
+    if (name === 'athena_journal_add') {
+      const done = [];
+      if (a.mood !== undefined) {
+        await handle('journal', { action: 'mood', score: Number(a.mood) });
+        done.push('mood ' + a.mood);
+      }
+      if (a.energy !== undefined) {
+        await handle('journal', { action: 'energy', score: Number(a.energy) });
+        done.push('energy ' + a.energy);
+      }
+      if (a.note !== undefined) {
+        await handle('journal', { action: 'note', text: str(a.note, 4000) });
+        done.push('note');
+      }
+      return textResult(done.length ? 'Journal updated: ' + done.join(', ') + '.' : 'Nothing to add.', !done.length);
+    }
+    if (name === 'athena_journal_today') {
+      const state = await handle('state', {});
+      const j = state.journal || {};
+      return textResult(JSON.stringify({ day: j.day, mood: j.mood, energy: j.energy, note: j.note, habits: j.habits }, null, 2));
+    }
+    if (name === 'athena_memory_search') {
+      const result = await handle('memorySearch', { q: str(a.query, 200), limit: 10 });
+      return textResult(result.results.map((r) => `[${r.source}] ${r.text}`).join('\n') || 'No matches.');
+    }
+    if (name === 'athena_standup') {
+      const result = await handle('ask', { text: 'catch me up' });
+      return textResult(result.reply || 'No standup available.');
+    }
+    if (name === 'athena_acorns_list') {
+      const state = await handle('state', {});
+      const items = (state.acorns || []).filter((x) => x.state !== 'opened');
+      return textResult(JSON.stringify(items.map((x) => ({ id: x.id, state: x.state, condition: x.condition, preview: x.preview })), null, 2));
+    }
+    if (name === 'athena_acorns_bury') {
+      const text = str(a.text, 1000);
+      if (!text) return textResult('text is required', true);
+      const result = await handle('acorns', { action: 'bury', text, days: Number(a.days) || 1 });
+      return textResult('Buried acorn ' + result.acorn.id + '.');
+    }
+    if (name === 'athena_letter_latest') {
+      const state = await handle('state', {});
+      return textResult(state.letter?.text || 'No letter yet.');
+    }
+    if (name === 'athena_watchword_add') {
+      const keyword = str(a.keyword, 60);
+      if (!keyword) return textResult('keyword is required', true);
+      const result = await handle('watchwords', { action: 'add', keyword });
+      return textResult('Watching for “' + result.item.keyword + '”.');
+    }
+    if (name === 'athena_watchword_list') {
+      const state = await handle('state', {});
+      return textResult(
+        'Watching for: ' + ((state.watchwords || []).map((w) => w.keyword).join(', ') || 'none') +
+          '\nRecent hits: ' + ((state.watchHits || []).map((h) => h.keyword + ' — ' + h.text.slice(0, 100)).join(' | ') || 'none')
+      );
     }
     return textResult('Unknown tool.', true);
   }

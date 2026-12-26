@@ -938,6 +938,55 @@ export function createHub(
       };
     })();
     if (teach) return teach;
+    const mcpSearch = simple.match(/^(?:search mcp tools?(?: for)?|mcp search)[: ]+(.+)$/i);
+    if (mcpSearch) {
+      const tools = await mcpClient.searchTools(mcpSearch[1]).catch(() => []);
+      return {
+        reply: tools.length
+          ? tools.slice(0, 4).map((t) => t.serverName + ' / ' + t.name + (t.description ? ' — ' + String(t.description).slice(0, 80) : '')).join('; ') + '.'
+          : 'No MCP tools match that.'
+      };
+    }
+    const mcpCall = simple.match(/^mcp call ([^\s]+) ([^\s]+)(?:\s+(\{.*\}))?$/i);
+    if (mcpCall) {
+      const servers = mcpClient.listServers();
+      const target = servers.find((s) => s.id === mcpCall[1] || normalize(s.name) === normalize(mcpCall[1]));
+      if (!target) return { reply: 'No MCP server named “' + mcpCall[1] + '”.' };
+      let args = {};
+      if (mcpCall[3]) {
+        try {
+          args = JSON.parse(mcpCall[3]);
+        } catch {
+          return { reply: 'MCP arguments must be valid JSON.' };
+        }
+      }
+      try {
+        const result = await mcpClient.call(target.id, mcpCall[2], args);
+        return { reply: (result.isError ? 'MCP error: ' : '') + (result.text || 'Done.').slice(0, 900) };
+      } catch (e) {
+        return { reply: 'MCP call failed: ' + String(e?.message || 'unknown error').slice(0, 200) };
+      }
+    }
+    const mcpTools = simple.match(/^mcp tools(?: for)? ([^\s]+)[?.!]*$/i);
+    if (mcpTools) {
+      const servers = mcpClient.listServers();
+      const target = servers.find((s) => s.id === mcpTools[1] || normalize(s.name) === normalize(mcpTools[1]));
+      if (!target) return { reply: 'No MCP server named “' + mcpTools[1] + '”.' };
+      try {
+        const list = await mcpClient.tools(target.id);
+        return {
+          reply: list.length
+            ? target.name + ' tools: ' + list.slice(0, 8).map((t) => t.name).join(', ') + '.'
+            : target.name + ' reports no tools.'
+        };
+      } catch (e) {
+        return { reply: 'Could not list tools: ' + String(e?.message || 'error').slice(0, 160) };
+      }
+    }
+    if (/^mcp servers[?.!]*$/i.test(simple)) {
+      const list = mcpClient.listServers();
+      return { reply: list.length ? 'MCP servers: ' + list.map((s) => s.name + (s.enabled ? '' : ' (disabled)')).join(', ') + '.' : 'No MCP servers configured.' };
+    }
     const feedAdd = simple.match(/^(?:add|follow) (?:the )?(?:feed|rss) (https?:\/\/\S+)$/i);
     if (feedAdd) {
       try {
