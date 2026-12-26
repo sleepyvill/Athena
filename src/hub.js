@@ -34,6 +34,7 @@ import { createGovernor } from './governor.js';
 import { parseTeachCommand, slugFor, compileTeachCalls } from './teach.js';
 import { createAcorns } from './acorns.js';
 import { skyLine } from './sky.js';
+import { createPallas } from './pallas.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -107,6 +108,7 @@ export function createHub(
   const push = createPush({ db, save, dir: directory, clock: clock ? () => clock() : () => new Date() });
   const governor = createGovernor({ db, save, clock: clock ? () => clock() : () => new Date() });
   const acorns = createAcorns({ db, save, clock });
+  const pallas = createPallas({ db, save, clock });
   const mcpClient = createMcpClient({ file: join(directory, 'mcp-client.json'), clock: clock ? () => clock() : () => new Date() });
   const journal = createJournal(join(directory, 'athena.db'), { clock: clock ? () => clock() : () => new Date() });
   const dreams = createDreams({ db, save, clock });
@@ -321,6 +323,7 @@ export function createHub(
             mcpServers: mcpClient.listServers(),
             proactive: governor.state(),
             acorns: acorns.list(),
+            pallas: pallas.state(),
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -648,6 +651,7 @@ export function createHub(
       if (direct) return { reply: direct };
     }
     const result = await respond(id, body, text, simple, linked);
+    if (id === 'owner') pallas.interaction();
     if (id === 'owner' && !linked) {
       const candidate = loops.observe(simple, body.voice === true ? 'voice' : 'chat');
       if (candidate) result.loopCandidate = candidate;
@@ -874,6 +878,14 @@ export function createHub(
       const hits = feeds.search(feedSearch[1], { limit: 3 });
       return {
         reply: hits.length ? hits.map((h) => h.title + ' — ' + h.feed).join(' · ').slice(0, 480) + '.' : 'Nothing in your feeds matches that.'
+      };
+    }
+    if (/^(?:how are you feeling|how is pallas|pallas energy|your energy)[?.!]*$/i.test(simple)) {
+      const mood = pallas.state();
+      return {
+        reply:
+          'Pallas is ' + mood.mood + ' — energy ' + mood.energy + ' out of 100. ' +
+          (mood.canSpeak ? 'Chirping is allowed.' : 'Mostly napping and staying quiet.')
       };
     }
     if (/^(?:what(?:'s| is) in the sky(?: tonight)?|sky tonight|what(?:'s| is) the moon(?: like)?|night watch|evening sky)[?.!]*$/i.test(simple)) {
@@ -1211,6 +1223,11 @@ export function createHub(
       throw new InputError('Unknown timeline action.');
     }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
+    if (op === 'pallas') {
+      if (body.action === 'interact') return pallas.interaction();
+      if (body.action === 'proactive') return pallas.proactive();
+      return pallas.state();
+    }
     if (op === 'acorns') {
       if (body.action === 'bury') {
         const condition = body.condition || (body.days !== undefined ? { type: 'days', days: Number(body.days) } : { type: 'days', days: 1 });
@@ -1540,8 +1557,11 @@ export function createHub(
       const category =
         payload.category || (payload.tag === 'break' ? 'break' : payload.tag === 'dream' ? 'insight' : 'reminder');
       const urgency = payload.urgency ?? (category === 'break' || category === 'insight' ? 1 : 2);
+      if (urgency < 3 && !pallas.gate().allow)
+        return Promise.resolve({ sent: 0, pruned: 0, failed: 0, ntfy: false, skipped: 'tired' });
       const gate = governor.allow({ category, urgency });
       if (!gate.allow) return Promise.resolve({ sent: 0, pruned: 0, failed: 0, ntfy: false, skipped: gate.reason });
+      pallas.proactive();
       return push.notify(payload).catch(() => ({ sent: 0, pruned: 0, failed: 0, ntfy: false }));
     },
     checkSkillSchedules,
