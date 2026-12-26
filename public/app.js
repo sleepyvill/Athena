@@ -345,6 +345,14 @@ function voiceTurn(text, fromWake, follow = false, speaker = null) {
   if (follow && /^(?:repeat that|say that again|could you repeat that)$/.test(phrase)) {
     return present({ reply: $('#reply').textContent }, ++cycle, $('#question').textContent);
   }
+  if (
+    follow &&
+    /^(?:mm+|mm-?hm+|uh-?huh|ok(?:ay)?|yeah|yep|right|sure|alright|thanks|thank you)[.!]*$/i.test(phrase)
+  ) {
+    // Backchannels are continuation signals, not new questions.
+    startListening(false, true);
+    return;
+  }
   return submit(
     'ask',
     { text, voice: true, wake: fromWake, ...(speaker?.name ? { speaker } : {}) },
@@ -498,6 +506,8 @@ function applyState(data) {
     devices.start();
   }
   if (state) {
+    const character = document.querySelector('#character');
+    if (character) character.dataset.mood = state.pallas?.mood || 'bright';
     $('#wakeToggle').hidden = !state.engines.wake || !state.engines.hearing;
     if (!$('#wakeToggle').hidden && standby.status() === 'off') standby.start();
     focusStatus(data.focus).catch((e) => notify(e.message));

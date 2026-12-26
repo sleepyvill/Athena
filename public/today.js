@@ -422,12 +422,18 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
               .join('')}</div>` +
             `<div class="jNote"><input id="jNote" maxlength="4000" placeholder="One line about today" value="${esc(j.note || '')}"><button type="button" data-jnote="1">${icon('check')}</button></div>` +
             (j.habits || [])
-              .map(
-                (h) =>
-                  `<div class="entry habitRow"><div class="entryLine"><div><strong>${esc(h.name)}</strong>${h.question ? '<small>' + esc(h.question) + '</small>' : ''}</div><button type="button" data-habit="${h.id}" data-value="${h.done ? '0' : '1'}" aria-pressed="${!!h.done}" aria-label="Toggle ${esc(h.name)}">${icon(h.done ? 'circle-check' : 'circle')}</button></div></div>`
-              )
+              .map((h) => {
+                const cells = (j.heatmaps?.[h.id] || [])
+                  .slice(-84)
+                  .map((c) => `<i class="${c.value > 0 ? 'on' : ''}" title="${esc(c.day)}"></i>`)
+                  .join('');
+                return `<div class="entry habitRow"><div class="entryLine"><div><strong>${esc(h.name)}</strong>${h.question ? '<small>' + esc(h.question) + '</small>' : ''}</div><button type="button" data-habit="${h.id}" data-value="${h.done ? '0' : '1'}" aria-pressed="${!!h.done}" aria-label="Toggle ${esc(h.name)}">${icon(h.done ? 'circle-check' : 'circle')}</button></div><div class="heatRow" aria-hidden="true">${cells}</div></div>`;
+              })
               .join('') +
             `<button type="button" class="wide" data-habitadd="1">${icon('plus')} Add habit</button>` +
+            (j.review?.body
+              ? `<div class="dreamPage"><strong>Weekly review</strong><p>${esc(j.review.body.slice(0, 400))}</p></div>`
+              : '') +
             (dream
               ? `<div class="dreamPage"><strong>Pallas's notebook · ${esc(dream.date)}</strong><p>${esc(dream.text)}</p></div>`
               : '') +

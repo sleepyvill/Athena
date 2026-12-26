@@ -291,6 +291,12 @@ export function renderPanel(name, s, ui) {
         <button type="button" id="reloadSkills" class="wide">${icon('refresh-cw')} Reload skills</button>
         <h3>MCP server</h3>
         <p>Local endpoint <code>http://127.0.0.1:47831/mcp</code> (loopback only). Clients authenticate with the bearer key in <code>.local/mcp.key</code>. Exposes Today, memory, Inbox, loops, weather, calendar, device list and skill list tools.</p>
+        <h3>Watchtower</h3>
+        <div class="row"><label><input type="checkbox" id="proactiveOn" ${s.proactive?.enabled !== false ? 'checked' : ''}> Proactive pushes</label></div>
+        <label for="quietStart">Quiet from</label><input id="quietStart" type="time" value="${escape(s.proactive?.quietStart || '22:00')}">
+        <label for="quietEnd">Quiet until</label><input id="quietEnd" type="time" value="${escape(s.proactive?.quietEnd || '07:00')}">
+        <button type="button" id="saveProactive" class="wide">${icon('shield-check')} Save watchtower</button>
+        <p>Non-urgent pushes obey quiet hours, a ${s.proactive?.minGapMin ?? 10}-minute gap and daily budgets. Three ignored items mute that category for 24h.</p>
         <h3>MCP client</h3>
         <div id="mcpServerList">${
           (s.mcpServers || [])
@@ -507,6 +513,16 @@ export function renderPanel(name, s, ui) {
         await refresh(true);
         open('settings');
         notify('Skills reloaded.');
+      });
+      click('#saveProactive', async () => {
+        await request('proactive', {
+          action: 'configure',
+          enabled: $('#proactiveOn').checked,
+          quietStart: $('#quietStart').value,
+          quietEnd: $('#quietEnd').value
+        });
+        await refresh(true);
+        notify('Watchtower saved.');
       });
       click('#importDocs', async () => {
         const path = $('#docPath').value.trim();
