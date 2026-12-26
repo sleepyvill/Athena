@@ -36,6 +36,7 @@ import { createAcorns } from './acorns.js';
 import { skyLine } from './sky.js';
 import { createPallas } from './pallas.js';
 import { searchMemory, formatMemorySearch } from './memorysearch.js';
+import { composeStandup } from './standup.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -926,6 +927,33 @@ export function createHub(
     if (buryPhrase) {
       acorns.bury(buryPhrase[1], { type: 'phrase', phrase: buryPhrase[2] });
       return { reply: 'Buried. Say “' + buryPhrase[2] + '” when it is time.' };
+    }
+    if (/^(?:stand ?up|daily standup|what did i miss|catch me up|standup report|give me a standup)[?.!]*$/i.test(simple)) {
+      const now = clock ? clock() : new Date();
+      const nowMs = +now;
+      const startOfDay = new Date(now);
+      startOfDay.setHours(0, 0, 0, 0);
+      const entries = space(id).agenda || [];
+      const doneToday = entries.filter((t) => t.kind === 'task' && t.done && t.done >= +startOfDay && t.done <= nowMs);
+      const open = entries.filter((t) => t.kind === 'task' && !t.done).sort((a, b) => Number(!!b.star) - Number(!!a.star));
+      const timelineRows = capture().timelineRecent({ since: nowMs - 6 * 3600000, limit: 6 });
+      const openLoops = loops.view().items.filter((l) => l.state === 'open');
+      const dream = dreams.latest();
+      let calendarNext = [];
+      try {
+        calendarNext = calendar.upcoming(nowMs, nowMs + 2 * 86400000).slice(0, 1);
+      } catch {}
+      return {
+        reply: composeStandup({
+          date: now,
+          doneTasks: doneToday,
+          openTasks: open,
+          timeline: timelineRows,
+          loopsOpen: openLoops,
+          dream: dream && nowMs - (dream.writtenAt || 0) < 36 * 3600000 ? dream : null,
+          calendarNext
+        })
+      };
     }
     const memoryQuery = simple.match(/^(?:search memory(?: for)?|memory search(?: for)?|what do you know about)[: ]+(.+)$/i);
     if (memoryQuery) {
