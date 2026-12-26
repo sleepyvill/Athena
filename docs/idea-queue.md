@@ -30,7 +30,9 @@ Status key: queued / debated / building / shipped / killed. Only strong ideas st
 | 24 | `npm run ask -- "question"` CLI client using local owner key | (a) external common assistant UX + (b) original power-user | shipped | cycle 15; src/askcli.js + scripts/ask.js, --json/--allow, exit codes 0/1/3, real host e2e test |
 | 25 | Device groups (“all lights off”, “office = desk lamp, floor lamp”) stored and routed | (a) external smart-home + (b) original | shipped | cycle 16; src/groups.js + atomic group tickets + per-device permissions, voice create/remove/turn/dim, Settings UI, tests |
 | 26 | PWA Web Share Target: share text/links from installed Android PWA into Inbox | (a) external mobile UX + (b) original | queued | Builder: phone already shares via companion, PWA installed users lack it; Skeptic: GET query needs auth key handling; Judge: REWORK check secure handoff, never put key in query |
-| 27 | Flexible snooze parsing (“snooze 20 minutes”, “snooze until tomorrow 9am”) | (c) friction + (b) original | queued | Builder: fixed +10m/5m/30m only; Skeptic: parser edge cases; Judge: SHIP bounded minutes 1–1440 plus tomorrow time |
+| 27 | Flexible snooze parsing (“snooze 20 minutes”, “snooze until tomorrow 9am”) | (c) friction + (b) original | shipped | cycle 17; duration words + hours + until clock, 1–2880 min bound, friendly replies, tests |
+| 28 | Capture hashtags: parse #tags in notes/voice capture and filter Inbox by tag | (a) external PKM + (b) original | queued | Builder: zero-friction tagging; Skeptic: hashtags in code/links false hits — only trailing tokens outside URLs; Judge: SHIP if search filter integration is simple |
+
 
 
 

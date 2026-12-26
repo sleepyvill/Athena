@@ -326,7 +326,14 @@ export function createAgenda(db, space, save, clock = () => new Date()) {
           break;
         }
         case 'snooze':
-          check(open && item.due && item.due <= time && [5, 10, 30].includes(b.minutes));
+          check(
+            open &&
+              item.due &&
+              item.due <= time &&
+              Number.isInteger(b.minutes) &&
+              b.minutes >= 1 &&
+              b.minutes <= 2880
+          );
           item.due = time + b.minutes * minute;
           break;
         case 'extend':
@@ -381,11 +388,31 @@ export function createAgenda(db, space, save, clock = () => new Date()) {
       const timing = Number.isFinite(ms) ? { due: time + ms } : parseClock(text, time);
       if (timing) return scheduleReminder({ title: pending, ...timing });
     }
-    if (
-      /^(?:snooze|dismiss)(?: (?:the |my )?(?:reminder|timer|alarm|it))?(?: for (?:5|10|30|five|ten|thirty) minutes)?$/i.test(
-        text
-      )
-    ) {
+    const snoozeCommand = text.match(
+      /^(snooze|dismiss)(?:\s+(?:the |my )?(?:reminder|timer|alarm|it))?(?:\s+(.*))?$/i
+    );
+    if (snoozeCommand) {
+      const snooze = snoozeCommand[1].toLowerCase() === 'snooze';
+      const tail = (snoozeCommand[2] || '').trim();
+      let snoozeMinutes = 10;
+      if (snooze && tail) {
+        if (/^until\s+/i.test(tail)) {
+          const clock = parseClock(tail.replace(/^until\s+/i, ''), time);
+          if (!clock || clock.due <= time)
+            return reply('Try “snooze for 20 minutes” or “snooze until tomorrow 9 am”.');
+          snoozeMinutes = Math.ceil((clock.due - time) / minute);
+          if (snoozeMinutes < 1 || snoozeMinutes > 2880)
+            return reply('Snooze can be up to 48 hours ahead.');
+        } else {
+          const spec = tail.replace(/^for\s+/i, '');
+          const ms = duration(spec);
+          if (!Number.isFinite(ms))
+            return reply('Try “snooze for 20 minutes” or “snooze until tomorrow 9 am”.');
+          snoozeMinutes = Math.round(ms / minute);
+          if (snoozeMinutes < 1 || snoozeMinutes > 2880)
+            return reply('Snooze can be between 1 minute and 48 hours.');
+        }
+      }
       const due = active(id).filter(
         (t) =>
           t.due <= time &&
@@ -399,10 +426,10 @@ export function createAgenda(db, space, save, clock = () => new Date()) {
             : 'Nothing matching is due right now.'
         );
       const item = due[0];
-      const snooze = /^snooze/i.test(text);
-      const minutes = number(text.toLowerCase().match(/for (\w+) minutes/)?.[1] || 'ten');
-      change(id, { ...item, action: snooze ? 'snooze' : 'done', minutes });
-      return reply(item.title + (snooze ? ' snoozed for ' + minutes + ' minutes.' : ' dismissed.'));
+      change(id, { ...item, action: snooze ? 'snooze' : 'done', minutes: snoozeMinutes });
+      return reply(
+        item.title + (snooze ? ' snoozed for ' + length(snoozeMinutes * minute) + '.' : ' dismissed.')
+      );
     }
     if (
       /^(?:my day|today['’]s briefing|(?:read|give me|show me) (?:my |today['’]s )?(?:day|daily briefing|briefing|agenda|schedule)|what(?:['’]s| is) (?:on )?(?:my (?:agenda|schedule)|the plan)(?: (?:for )?today)?|what do i (?:have|need to do) today)$/i.test(

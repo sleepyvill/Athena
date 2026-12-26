@@ -186,3 +186,25 @@ test('a completed focus can hand off to a break and restart with the same topic 
   assert.equal(items[0].duration, 1200000);
   assert.equal(items[0].kind, 'focus');
 });
+
+test('flexible snooze: any minutes, hours and until tomorrow time', async (t) => {
+  const { ask, agenda, advance, action, now } = fixture(t);
+  await ask('Set a timer for 10 seconds called Tea');
+  advance(11000);
+  const before = now();
+  let res = await ask('Snooze for 20 minutes');
+  assert.match(res.reply, /Tea snoozed for 20 minutes/);
+  let items = await agenda();
+  assert.equal(items[0].due, before + 20 * 60000);
+  advance(21 * 60000);
+  res = await ask('snooze until tomorrow 9 am');
+  assert.match(res.reply, /snoozed for/);
+  items = await agenda();
+  const due = new Date(items[0].due);
+  assert.equal(due.getHours(), 9);
+  advance(1000);
+  const bad = await ask('snooze for 0 minutes');
+  assert.match(bad.reply, /Nothing matching|Try|between/);
+  await assert.rejects(action('snooze', { ...items[0], minutes: 0 }), /Invalid request/);
+  await assert.rejects(action('snooze', { ...items[0], minutes: 3000 }), /Invalid request/);
+});
