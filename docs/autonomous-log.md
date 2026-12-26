@@ -107,4 +107,13 @@ Base: 3e3329c (v1.8.0)
   - Live `127.0.0.1:47831` restarted after src change; `/` 200; live-check clean with `.local/owner.key`.
 - Verdict: SHIPPED. Next: Cycle 13 — #19 read clipboard aloud or hardening/refactor cadence (#14 hub extraction) due.
 
-## Cycle 13 — pending
+## Cycle 13 — read-what-I-copied voice command (#19)
+
+- 06:04–06:06:03+08:00:
+  - Debate #19: Builder — accessibility quick win using existing TTS reply pipeline; Skeptic — clipboard may hold secrets, long text; Judge — SHIP with 600-char cap, secret heuristic refusal (never echoes secret), empty/unreadable replies, injectable `clipboardReader` for tests; reuse same reader for save-copied.
+  - SHIPPED `32860c6`: hub voice patterns “Read what I copied” / “Read the clipboard” / “What does my clipboard say?”; `createHub` option `clipboardReader`; test covers normal, 1200-char cap + ellipsis, secret refusal without echo (first attempt with `'A'*700` was correctly flagged secret by the single-token rule → test uses repeated words), empty, reader throw, and save-copied reuse. **233/233 tests**, browser suite, UI smoke pass.
+  - Queue #19 shipped → strong queued count dropped to 4 (#14,#21,#22,#23) → Cycle 14 must refill via fresh ideation.
+  - Live `127.0.0.1:47831` restarted after src change; `/` 200; live-check clean.
+- Verdict: SHIPPED. Next: Cycle 14 — fresh ideation refill + hardening/refactor cadence (#14 hub extraction) or #21 vault auto-mirror.
+
+## Cycle 14 — pending
