@@ -575,8 +575,14 @@ export function createHub(
     const receipts = [];
     for (const s of steps) {
       try {
-        await s.execute();
-        receipts.push({ label: s.label, ok: true, verified: 'accepted', scope: s.scope || 'host' });
+        const output = await s.execute();
+        receipts.push({
+          label: s.label,
+          ok: true,
+          verified: 'accepted',
+          scope: s.scope || 'host',
+          ...(s.expose && typeof output === 'string' && output ? { detail: output.slice(0, 400) } : {})
+        });
       } catch (e) {
         receipts.push({ label: s.label, ok: false, verified: 'failed', scope: s.scope || 'host', detail: String(e?.message || '').slice(0, 160) });
         break;
@@ -655,6 +661,24 @@ export function createHub(
         execute: async () => {
           agenda.change(id, { action: 'add', kind: 'timer', title, duration: Math.round(minutes * 60000) });
           save();
+        }
+      };
+    }
+    if (call.do === 'mcp.call') {
+      const server = mcpClient
+        .listServers()
+        .find((s) => s.id === call.server || normalize(s.name) === normalize(String(call.server || '')));
+      const tool = String(call.tool || '').trim().slice(0, 80);
+      if (!server || !tool) return refuse('I couldn’t find that MCP server or tool.');
+      const args = call.arguments && typeof call.arguments === 'object' ? call.arguments : {};
+      return {
+        scope: 'mcp',
+        label: 'MCP ' + server.name + ' ' + tool,
+        expose: true,
+        execute: async () => {
+          const result = await mcpClient.call(server.id, tool, args);
+          if (result.isError) throw new InputError(String(result.text || 'MCP tool failed.').slice(0, 160));
+          return result.text || 'Done.';
         }
       };
     }
@@ -1257,9 +1281,26 @@ export function createHub(
     }
     let plannerAttempted = false;
     if (planner && looksLikeAction(simple)) {
+      const caps = plannerCapabilities();
+      for (const srv of mcpClient.listServers().filter((s) => s.enabled).slice(0, 3)) {
+        try {
+          const list = await mcpClient.tools(srv.id);
+          for (const t of list.slice(0, 8))
+            caps.push({
+              do: 'mcp.call',
+              fields:
+                '{"server":"' +
+                srv.name.replace(/["\\]/g, '') +
+                '","tool":"' +
+                String(t.name).replace(/["\\]/g, '') +
+                '","arguments":{…}} — ' +
+                String(t.description || '').slice(0, 100)
+            });
+        } catch {}
+      }
       const planned = await planner(text, {
         config: solo(id) ? { ...db.config, session: space(id).session } : db.config,
-        capabilities: plannerCapabilities()
+        capabilities: caps
       });
       if (planned?.calls?.length) return runPlan(id, planned.calls);
       plannerAttempted = true;

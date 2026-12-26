@@ -949,3 +949,33 @@ test('server hardening: MCP timing-safe auth and strict extension origins', asyn
   });
   assert.equal(badExt.status, 403);
 });
+
+test('planner can propose MCP client tools through the mcp permission scope', async (t) => {
+  const dir = temp(t);
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (body.method === 'initialize') return Response.json({ jsonrpc: '2.0', id: body.id, result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'mock', version: '1' } } });
+    if (body.method === 'notifications/initialized') return Response.json({ jsonrpc: '2.0', id: body.id, result: {} });
+    if (body.method === 'tools/list') return Response.json({ jsonrpc: '2.0', id: body.id, result: { tools: [{ name: 'telescope_lookup', description: 'Find telescope details', inputSchema: { type: 'object' } }] } });
+    if (body.method === 'tools/call') return Response.json({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: 'Mirror is clean' }] } });
+    return Response.json({ jsonrpc: '2.0', id: body.id, error: { code: -32601, message: 'no' } });
+  });
+  let seenCaps = [];
+  const hub = createHub(dir, '', {
+    planner: async (_text, { capabilities }) => {
+      seenCaps = capabilities;
+      return { calls: [{ do: 'mcp.call', server: 'Local', tool: 'telescope_lookup', arguments: { id: 1 } }] };
+    }
+  });
+  await hub.handle('owner', 'mcpClient', { action: 'add', name: 'Local', url: 'http://127.0.0.1:3999/mcp' });
+  const asked = await hub.handle('owner', 'ask', { text: 'add a telescope lookup' });
+  assert.ok(seenCaps.some((c) => c.do === 'mcp.call' && /telescope_lookup/.test(c.fields)));
+  assert.equal(asked.approval, true);
+  const done = await hub.handle('owner', 'confirm', { ticket: asked.ticket, allow: true });
+  assert.match(done.reply, /Done: MCP Local telescope_lookup: Mirror is clean\./);
+  const state = await hub.handle('owner', 'state', {});
+  assert.ok(state.receipts.some((r) => r.scope === 'mcp' && r.detail === 'Mirror is clean'));
+  await hub.handle('owner', 'permission', { id: 'mcp', mode: 'off' });
+  const blocked = await hub.handle('owner', 'ask', { text: 'add another telescope lookup' });
+  assert.match(blocked.reply, /^Nothing was changed: Access is blocked/);
+});

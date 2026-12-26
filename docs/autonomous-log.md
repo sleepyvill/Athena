@@ -38,4 +38,10 @@ Base: 3e3329c (v1.8.0)
 - QA: 216+2 tests, browser suite, walkthrough pass.
 - Verdict: SHIPPED. Next: Cycle 5 refactor (hub.js monolith extraction) or MCP planner capability.
 
-## Cycle 5 — pending
+## Cycle 5 — MCP client tools as planner capabilities
+
+- 05:43–05:47+08:00: new `mcp` scope in `commands.js` (Ask/Allow/Off, owner-only); resolved planner capability `mcp.call` validates server/tool, runs through Policy Desk tickets, exposes tool result text as receipt detail; planner capability list includes first 8 tools of up to 3 enabled MCP servers; policy composeReply appends receipt detail only when provided. Tests: mock MCP fetch proves caps include tool, ticket, confirmed execution reply `Done: MCP Local telescope_lookup: Mirror is clean.`, receipt detail, and Off scope blocks before ticket.
+- QA: 219/219 tests pass.
+- Verdict: SHIPPED integration. Queue strong count <5 → Cycle 6 must refill via fresh ideation (lens a external + b original).
+
+## Cycle 6 — pending

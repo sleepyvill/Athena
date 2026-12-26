@@ -16,7 +16,8 @@ export const scopes = {
   files: 'Open and list folders',
   audio: 'Volume and media',
   input: 'Mouse and keyboard',
-  routines: 'Custom routines'
+  routines: 'Custom routines',
+  mcp: 'MCP tool calls'
 };
 export function deviceAction(d, state, brightness) {
   const desc =

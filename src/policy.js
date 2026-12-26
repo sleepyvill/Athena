@@ -20,7 +20,12 @@ export function composeReply(receipts) {
   const done = receipts.filter((r) => r.ok);
   const failed = receipts.filter((r) => !r.ok);
   const parts = [];
-  if (done.length) parts.push('Done: ' + done.map((r) => r.label).join(', ') + '.');
+  if (done.length)
+    parts.push(
+      'Done: ' +
+        done.map((r) => r.label + (r.detail ? ': ' + r.detail : '')).join(', ') +
+        '.'
+    );
   if (failed.length) parts.push('Not done: ' + failed.map((r) => r.label).join(', ') + '.');
   return parts.join(' ');
 }
