@@ -44,4 +44,11 @@ Base: 3e3329c (v1.8.0)
 - QA: 219/219 tests pass.
 - Verdict: SHIPPED integration. Queue strong count <5 → Cycle 6 must refill via fresh ideation (lens a external + b original).
 
-## Cycle 6 — pending
+## Cycle 6 — fresh ideation (lens a external + lens b original) + Vault export
+
+- 05:44–05:46+08:00 ideation: GitHub scan (EchoMuse, voice-assistant, CAAL, StreamAssist, Speakrail, spoofoogle, voice-tracker-find). Strong adapt: local voice notes → Obsidian-compatible vault export (from voice-tracker-find LAN-to-Obsidian workflow). Original ideas queued: close-the-day flow (debated, killed as duplicate of notebook/journal), backup snapshot (killed: key-safety risk), receipts audit export (keep), inbox timeline search (keep), hub extraction phase 1 (rework into small pure modules). Queue refilled to 5 strong queued: #11 vault export, #12 receipts export, #13 timeline search UI, #14 hub extraction, #15 day close.
+- Debate #11: Builder — local-first PKM users want own notes in Obsidian vault; Skeptic — file clobbering/path traversal; Judge — SHIP with strict `<vault>/Athena/` root, existence check, atomic writes, slug-safe filenames, no deletes.
+- 05:44–05:47:41+08:00: SHIPPED `35bba77` (vault export) — `src/vault.js` `resolveVaultPath/exportVault/createVault`, journal `exportAll()`, hub ops `vault setPath/export`, voice “Export vault”, Settings section. Writes only `<vault>/Athena/**`, path traversal stripped, atomic temp+rename, no deletes; creates Memories/memories.md, Inbox notes (last 300, frontmatter tags), Journal days + habit checkboxes + reviews, Notebook pages, Letters, Skills lanes. Tests: `test/vault.test.js` (all sections, idempotence, path safety/config) + hub integration test. **222/222 pass**, browser suite, UI smoke, walkthrough clean.
+- Verdict: SHIPPED. Next: Cycle 7 — remaining queued strong ideas: #12 receipts export, #13 timeline search UI, #14 hub extraction, #15 day-close (likely KILL) — queue still has 4 strong; refill before/while Cycle 7.
+
+## Cycle 7 — pending
