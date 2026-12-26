@@ -79,4 +79,14 @@ Base: 3e3329c (v1.8.0)
 - Queue strong count dropped to 4 (#14,#17,#18,#19) → Cycle 10 must refill with fresh ideation.
 - Verdict: SHIPPED. Next: Cycle 10 — ideation refill + debate, then #17 speech dictionary aliases or #14 hub extraction.
 
-## Cycle 10 — pending
+## Cycle 10 — ideation refill + speech dictionary aliases (#17)
+
+- 05:56:57–05:59:16+08:00:
+  - Fresh ideation: GitHub searches for speech dictionary/HA voice/audio journal returned few relevant repos; kept earlier isair/jarvis custom-dictionary adaptation as #17 and added original #20 dynamic “What can I ask?” help and #21 opt-in vault auto-mirror. Queue strong count back to 5 after shipping #17 (#14,#18,#19,#20,#21).
+  - Debate #17: Builder — misheard names/commands fixed once at STT boundary, whole-phrase exact replaces; Skeptic — hidden meaning risk, so exact whole-word/phrase only, list/inspect/remove, alias-management commands bypass replacement, no re-aliasing; Judge — SHIP.
+  - SHIPPED `2593802`: `src/aliases.js` `createAliases` (db.aliases cap 100, from normalised lowercase, case-insensitive `giu` whole-word regex, spaces flexible, sorted longest-first, applied once in order); hub ask applies aliases unless input is alias management; voice `alias X to Y`, `correct X to Y`, `forget alias X`, `aliases`; op `aliases add/remove/clear/list`; `state.aliases`; Settings → Speech dictionary add/remove UI. Bug caught by own test: regex was case-sensitive when replacement had uppercase — fixed to always `giu`.
+  - Tests: `test/aliases.test.js` unit (boundaries, longest-first, caps, validation, CRUD) + hub live routing (`what time is it` → corrected to date reply; voice list/forget/op). Playwright walkthrough add alias through Settings (`alias-add` true, 0 pageerrors/bad). **228/228 tests**, browser suite pass.
+  - Live `127.0.0.1:47831` restarted after src change; `/` 200; live-check with real `.local/owner.key` → `#status.on`, all Settings sections, 0 pageerrors, 0 bad responses.
+- Verdict: SHIPPED. Next: Cycle 11 — #18 HA entity discovery or #19 read clipboard aloud / #14 hub extraction (hardening cadence approaching).
+
+## Cycle 11 — pending
