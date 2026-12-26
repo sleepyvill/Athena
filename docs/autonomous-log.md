@@ -17,4 +17,13 @@ Base: 3e3329c (v1.8.0)
 - QA: 215/215 tests pass; browser + UI smoke pass; README updated.
 - Verdict: SHIPPED. Next: Cycle 2 refactor/hardening (hub monolith extraction or planner reliability).
 
-## Cycle 2 — hardenin
+## Cycle 2 — hardening + live planner validation
+
+- 05:38–05:41+08:00:
+  - Live local Qwen planner probe (`planAction`, real qwen3-4b): `"turn on the desk lamp and set volume to 20"` → two calls (device.control + audio.set) in ~12.9s cold; `"make a five minute tea timer"` → agenda.timer 5m Tea Timer in 402ms; chat question → null. Planner JSON path works on real model.
+  - `npm audit --omit=dev`: 0 vulnerabilities. No TODO/FIXME markers.
+  - Hardening: MCP bearer check now `timingSafeEqual`; extension origin allowlist tightened to exact `chrome-extension://[a-p]{32}` / `moz-extension://uuid`; test covers wrong MCP key 401, valid extension origin 200, malformed short extension origin 403.
+- QA: 216/216 tests pass.
+- Verdict: SHIPPED hardening. Next: Cycle 3 UX (watchwords/acorns management) or feature.
+
+## Cycle 3 — pending
