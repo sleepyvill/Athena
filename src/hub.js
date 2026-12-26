@@ -36,9 +36,11 @@ import { createAcorns } from './acorns.js';
 import { skyLine } from './sky.js';
 import { createPallas } from './pallas.js';
 import { searchMemory, formatMemorySearch } from './memorysearch.js';
-import { composeStandup } from './standup.js';
+import { composeStandup, composeAway } from './standup.js';
 import { createAlmanac } from './almanac.js';
 import { createWatchwords } from './watchwords.js';
+import { looksSecret } from './clipboard.js';
+import { readClipboard } from './desktop-capability.js';
 import { createLetters } from './letter.js';
 import { ingestFolder } from './docs.js';
 
@@ -706,6 +708,12 @@ export function createHub(
       return { reply: 'Learning is paused. You can enable it again in Memory.' };
     }
     if (body.reminderDraft) check(body.solo === solo(id), 'Your chat changed. Ask again in this chat.');
+    if (id === 'owner') {
+      const nowMs = clock ? +clock() : Date.now();
+      if (db.lastActiveAt && nowMs - db.lastActiveAt > 30 * 60000) db.awaySince = db.lastActiveAt;
+      db.lastActiveAt = nowMs;
+      save();
+    }
     const plan = agenda.ask(id, simple, body.reminderDraft);
     if (plan) return plan;
     if (id === 'owner') {
@@ -1014,6 +1022,36 @@ export function createHub(
         reply: hits.length ? hits.map((h) => h.title + ' — ' + h.feed).join(' · ').slice(0, 480) + '.' : 'Nothing in your feeds matches that.'
       };
     }
+    if (/^(?:save|add) (?:what i )?copied(?: (?:text|to inbox|note))?[.!]*$/i.test(simple)) {
+      let text = '';
+      try {
+        text = await readClipboard(desktopCaps());
+      } catch {
+        return { reply: 'I could not read the clipboard on this desktop.' };
+      }
+      const clean = String(text || '').trim();
+      if (!clean) return { reply: 'The clipboard is empty.' };
+      if (looksSecret(clean)) return { reply: 'That looks like a secret — I will not put it in the inbox.' };
+      const item = capture().add({ space: 'shared', kind: 'note', title: 'From clipboard', body: clean.slice(0, 20000), tags: 'clipboard', source: 'clipboard' });
+      save();
+      return { reply: 'Saved the clipboard to your inbox: “' + item.title + '”.' };
+    }
+    if (/^(?:what happened while i was away|while i was away|what did i miss while i was away|catch me up since i left)[?.!]*$/i.test(simple)) {
+      const nowMs = clock ? +clock() : Date.now();
+      const since = Number(db.awaySince) || nowMs - 3 * 3600000;
+      const entries = [...(space(id).agenda || [])];
+      const doneTasks = entries.filter((t) => t.kind === 'task' && t.done && t.done >= since && t.done <= nowMs);
+      const loopsClosed = (db.loops?.items || []).filter((l) => l.state === 'done' && (l.closedAt || 0) >= since);
+      const hits = watchwords.hits({ limit: 20 }).filter((h) => h.at >= since);
+      let events = [];
+      try {
+        events = calendar.upcoming(since, nowMs).filter((e) => e.start >= since && e.start <= nowMs);
+      } catch {}
+      const readyAcorns = acorns.due().filter((a) => (a.releasedAt || 0) >= since);
+      db.awaySince = 0;
+      save();
+      return { reply: composeAway({ doneTasks, loopsClosed, hits, events, acorns: readyAcorns }) };
+    }
     const watchAdd = simple.match(/^(?:watch for|watch out for|watchword(?!\s+(?:hits|list)))[: ]+(.+)$/i);
     if (watchAdd) {
       try {
@@ -1075,8 +1113,7 @@ export function createHub(
       const line = skyLine(now, { lat: cfg.lat, lon: cfg.lon, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       return { reply: line || 'The sky is being uncooperative tonight.' };
     }
-    const openedAcorn = id === 'owner' && !linked ? acorns.phrase(simple) : null;
-    if (openedAcorn) {
+    const openedAcorn = id === 'owner' && !linked ? acorns.phrase(simple) : null;    if (openedAcorn) {
       const dug = acorns.dig(openedAcorn.id);
       return { reply: 'An acorn opened: “' + dug.text + '”' };
     }

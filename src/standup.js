@@ -45,3 +45,14 @@ export function composeStandup({
   if (!lines.length) return 'Nothing to catch up on: a clean slate for ' + date.toLocaleDateString('en-US', { weekday: 'long' }) + '.';
   return lines.join(' ');
 }
+
+export function composeAway({ doneTasks = [], loopsClosed = [], hits = [], events = [], acorns = [] } = {}) {
+  const parts = [];
+  if (doneTasks.length) parts.push(doneTasks.length + ' task' + (doneTasks.length === 1 ? '' : 's') + ' finished');
+  if (loopsClosed.length) parts.push(loopsClosed.length + ' loop' + (loopsClosed.length === 1 ? '' : 's') + ' closed');
+  if (hits.length) parts.push('watchword “' + hits[0].keyword + '” fired');
+  if (acorns.length) parts.push(acorns.length + ' acorn' + (acorns.length === 1 ? '' : 's') + ' ready to dig');
+  if (events.length) parts.push('“' + events[0].title + '” was at ' + time(events[0].start));
+  if (!parts.length) return 'All quiet while you were away.';
+  return 'While you were away: ' + parts.join('; ') + '.';
+}

@@ -40,3 +40,34 @@ test('standup through hub: voice catch me up', async (t) => {
   assert.match(reply.reply, /Still open: 1; next is Write changelog/);
   assert.match(reply.reply, /Hanging: email Sam about the invoice/);
 });
+
+test('composeAway summarizes what happened since the user left', async () => {
+  const { composeAway } = await import('../src/standup.js');
+  const line = composeAway({
+    doneTasks: [{ title: 'A' }, { title: 'B' }],
+    loopsClosed: [{ text: 'email Sam' }],
+    hits: [{ keyword: 'deploy failed', at: 10 }],
+    events: [{ title: 'Standup', start: Date.parse('2026-12-27T09:00:00Z') }],
+    acorns: [{ text: 'x' }]
+  });
+  assert.match(line, /^While you were away: 2 tasks finished; 1 loop closed; watchword “deploy failed” fired; 1 acorn ready to dig; “Standup” was at/);
+  assert.equal(composeAway({}), 'All quiet while you were away.');
+});
+
+test('away summary through hub uses activity since last interaction', async (t) => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-away-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let when = new Date(2026, 11, 27, 9, 0);
+  const hub = createHub(dir, '', { clock: () => when });
+  await hub.handle('owner', 'ask', { text: 'what time is it' });
+  await hub.handle('owner', 'agenda', { action: 'add', kind: 'task', title: 'Pay invoice', solo: false });
+  const s = await hub.handle('owner', 'state', {});
+  const task = s.agenda.find((x) => x.title === 'Pay invoice');
+  when = new Date(2026, 11, 27, 11, 0);
+  await hub.handle('owner', 'agenda', { action: 'done', id: task.id, version: task.version, solo: false });
+  const away = await hub.handle('owner', 'ask', { text: 'what happened while I was away' });
+  assert.match(away.reply, /While you were away: 1 task finished/);
+  assert.equal((await hub.handle('owner', 'state', {})).awaySince ?? 0, 0);
+});
