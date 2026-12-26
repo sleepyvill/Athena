@@ -172,7 +172,10 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
     const changed =
       !data ||
       data.solo !== state?.solo ||
-      JSON.stringify(data.agenda) !== JSON.stringify(state?.agenda);
+      JSON.stringify(data.agenda) !== JSON.stringify(state?.agenda) ||
+      JSON.stringify(data.calendar) !== JSON.stringify(state?.calendar) ||
+      JSON.stringify(data.loops) !== JSON.stringify(state?.loops) ||
+      JSON.stringify(data.weather) !== JSON.stringify(state?.weather);
     if (data?.solo !== state?.solo) previousDue = undefined;
     data = state;
     if (changed || !tick) pulse(changed);
@@ -188,6 +191,7 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
      <div class="dayHead"><div><strong id="dayDate"></strong><small>${data.solo ? 'Independent · This device' : 'Shared with paired devices'}</small></div>
        <button id="readDay">${icon('volume-2')}Brief me</button></div>
      <p id="briefing" hidden></p>
+     <div id="dayExtras"></div>
      <div id="session"></div>
      <form id="addPlan">
       <div id="planKinds">${['task', 'reminder', 'timer'].map((k) => `<button type="button" data-kind="${k}">${titles[k]}</button>`).join('')}</div>
@@ -201,6 +205,7 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
       <div id="timerPlan" hidden><label>Minutes<input type="number" min="0" max="1440" value="5" id="timerMinutes"></label><label>Seconds<input type="number" min="0" max="59" value="0" id="timerSeconds"></label></div>
      </form>
      <div id="dayItems"></div>
+     <div id="loopList"></div>
      <div id="dayTips"><strong>${icon('mic')}Try saying</strong>
        <p>“Remind me in ten minutes to stretch.”<br>“Add reading to my list.”<br>“Start a timer for five minutes.”</p>
        <small>Keep Athena running on your PC. Open this chat on your phone to see alerts.</small></div>
@@ -363,6 +368,40 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
         (completed.length
           ? `<details ${past ? 'open' : ''}><summary>Completed · ${completed.length}</summary>${completed.map(row).join('')}</details>`
           : '');
+      const extras = $('#dayExtras');
+      if (extras) {
+        const w = data.weather;
+        const cal = (data.calendar || []).slice(0, 4);
+        extras.innerHTML =
+          (w
+            ? `<div class="dayExtra weather"><strong>${w.temp}°C</strong><span>${esc(w.description)}${w.rainNextHour >= 50 ? ' · rain likely' : ''}</span></div>`
+            : '') +
+          (cal.length
+            ? `<div class="dayExtra cal"><strong>${icon('calendar-days')}Calendar</strong><div>${cal
+                .map(
+                  (e) =>
+                    `<span class="calRow"><b>${esc(e.title)}</b><small>${e.allDay ? 'All day' : time(e.start)}</small></span>`
+                )
+                .join('')}</div></div>`
+            : '');
+      }
+      const loopsBox = $('#loopList');
+      if (loopsBox) {
+        const items = data.loops?.items || [];
+        loopsBox.innerHTML = items.length
+          ? heading('Hanging', items.filter((i) => i.state === 'open').length) +
+            items
+              .map((i) => {
+                const pending = i.state === 'candidate';
+                return `<div class="entry loop ${pending ? 'pending' : ''}" data-loop-id="${i.id}">
+                  <div class="entryLine"><div><strong>${esc(i.text)}</strong><small>${pending ? 'Keep this loop?' : 'Open · ' + i.age + 'd'}</small></div>
+                  <button type="button" data-loop="${pending ? 'keep' : 'close'}" data-id="${i.id}" data-version="${i.version}" aria-label="${pending ? 'Keep loop' : 'Close loop'}">${icon('check')}</button>
+                  <button type="button" data-loop="drop" data-id="${i.id}" data-version="${i.version}" aria-label="Drop loop">${icon('x')}</button></div>
+                </div>`;
+              })
+              .join('')
+          : '';
+      }
       if (expanded) {
         const el = list.querySelector('[data-id="' + expanded + '"] .options');
         if (el) el.hidden = false;
@@ -372,6 +411,16 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
     $('#dayView').onclick = (e) => {
       const b = e.target.closest('button');
       if (!b) return;
+      if (b.dataset.loop) {
+        request('loops', {
+          action: b.dataset.loop,
+          id: b.dataset.id,
+          version: Number(b.dataset.version)
+        })
+          .then(() => refresh(true))
+          .catch((err) => notify(err.message));
+        return;
+      }
       if (b.dataset.period) {
         focusMinutes = Number(b.dataset.period);
         draw();

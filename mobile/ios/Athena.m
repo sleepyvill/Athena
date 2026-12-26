@@ -13,6 +13,7 @@
 @property(nonatomic,copy) NSString *page;
 @property(nonatomic,copy) NSString *server;
 @property(nonatomic,copy) NSString *pin;
+@property(nonatomic,copy) NSString *pendingShare;
 @end
 
 @implementation Companion
@@ -63,11 +64,23 @@
     if (self.server) [self showSetup:YES];
 }
 
+- (void)deliverShare {
+    if (!self.pendingShare.length || !self.server.length || !self.web.URL) return;
+    if (![self.web.URL.absoluteString hasPrefix:self.server]) return;
+    NSString *value = self.pendingShare;
+    self.pendingShare = nil;
+    NSData *data = [value dataUsingEncoding:NSUTF8StringEncoding];
+    NSString *encoded = [data base64EncodedStringWithOptions:0];
+    NSString *js = [NSString stringWithFormat:@"(function(){try{var t=decodeURIComponent(escape(atob('%@')));if(window.__athenaShare)window.__athenaShare(t);}catch(e){}})()", encoded];
+    [self.web evaluateJavaScript:js completionHandler:nil];
+}
+
 - (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)nav {
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
     if (self.server) {
         [[NSUserDefaults standardUserDefaults] setObject:self.pin forKey:@"phonePin"];
         [[NSUserDefaults standardUserDefaults] setObject:self.server forKey:@"phoneAddress"];
+        [self deliverShare];
     }
 }
 
@@ -76,7 +89,7 @@
     self.window = [[UIWindow alloc] initWithFrame:bounds];
     UIViewController *root = [UIViewController new];
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
-    config.applicationNameForUserAgent = @"Mobile AthenaCompanion/1.3";
+    config.applicationNameForUserAgent = @"Mobile AthenaCompanion/1.4";
     config.allowsInlineMediaPlayback = YES;
     config.mediaTypesRequiringUserActionForPlayback = 0;
     self.web = [[WKWebView alloc] initWithFrame:bounds configuration:config];
@@ -101,6 +114,21 @@
     NSURL *url = action.request.URL;
     NSString *address = url.absoluteString;
     if (!action.targetFrame.isMainFrame) { decide(WKNavigationActionPolicyCancel); return; }
+    if ([address hasPrefix:@"athena://share?"]) {
+        decide(WKNavigationActionPolicyCancel);
+        NSRange marker = [address rangeOfString:@"text="];
+        if (marker.length) {
+            NSString *value = [address substringFromIndex:marker.location + marker.length];
+            NSRange amp = [value rangeOfString:@"&"];
+            if (amp.length) value = [value substringToIndex:amp.location];
+            value = [[value stringByReplacingOccurrencesOfString:@"+" withString:@" "] stringByRemovingPercentEncoding];
+            if (value.length) {
+                self.pendingShare = value.length > 20000 ? [value substringToIndex:20000] : value;
+                [self deliverShare];
+            }
+        }
+        return;
+    }
     if ([address isEqualToString:@"athena-setup://change"]) {
         decide(WKNavigationActionPolicyCancel);
         [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"phoneAddress"];

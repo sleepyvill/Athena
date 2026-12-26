@@ -2731,3 +2731,60 @@ kbd {
     top: calc(202px + env(safe-area-inset-top));
   }
 }
+
+/* Silent Commentary — brief face reactions while sharing the screen */
+#character {
+  transition: transform 0.35s ease, filter 0.35s ease;
+}
+#character.react-alert {
+  transform: scale(1.025) translateY(-4px);
+}
+#character.react-alert img {
+  filter: drop-shadow(0 0 46px #ffd27ab0);
+}
+#character.react-tilt {
+  transform: rotate(-4deg) translateY(-3px);
+}
+#character.react-squint .face {
+  transform: scaleY(0.94);
+  transform-origin: 50% 45%;
+}
+#character.react-slowBlink #blink {
+  opacity: 1;
+  animation: reactLid 1.6s ease;
+}
+#character.react-slowBlink #mouth {
+  opacity: 1;
+  transition: opacity 0.6s ease;
+}
+#character.react-amused {
+  animation: reactBob 0.7s ease;
+}
+@keyframes reactLid {
+  0%, 100% { opacity: 0; }
+  35%, 65% { opacity: 1; }
+}
+@keyframes reactBob {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-7px) scale(1.01); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #character { transition: none; }
+  #character.react-amused { animation: none; }
+}
+.dayExtra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #ffffff0d;
+}
+.dayExtra small { opacity: 0.7; margin-left: 6px; }
+.dayExtra .calRow { display: flex; justify-content: space-between; gap: 12px; }
+.dayExtra .calRow + .calRow { margin-top: 4px; }
+.entry.loop.pending { opacity: 0.85; }
+.entry.cap p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.85; }
+#inboxView textarea { width: 100%; }

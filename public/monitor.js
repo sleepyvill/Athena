@@ -1,4 +1,5 @@
 import { wake } from './audio.js';
+import { react } from './stage.js';
 
 const sources = ['screen', 'camera'];
 const labels = { screen: 'Screen', camera: 'Camera' };
@@ -162,8 +163,9 @@ export function monitor({ $, request, notify, icon }) {
         if (image?.size > 420000) image = await encode(0.6);
         if (!live()) return;
         if (!image) throw new Error('Frame unavailable.');
-        const { text } = await request('vision?source=' + kind, image);
+        const { text, reaction } = await request('vision?source=' + kind, image);
         if (!live()) return;
+        if (reaction) react(reaction);
         caption.textContent = text;
         later(15000);
       } catch (e) {

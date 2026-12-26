@@ -2,6 +2,7 @@ import { shortcuts } from './shortcuts.js';
 import { conversation, reader } from './conversation.js';
 import { personalPanel } from './insights.js';
 import { setMotion } from './stage.js';
+import { inboxPanel } from './inbox.js';
 const escape = (s) =>
   String(s ?? '')
     .replaceAll('&', '&amp;')
@@ -37,6 +38,7 @@ const check = (label, id, on) =>
   '<label><input type="checkbox" id="' + id + '" ' + (on ? 'checked' : '') + '>' + label + '</label>';
 const titles = {
   today: 'Today',
+  inbox: 'Inbox',
   quick: 'Quick controls',
   reader: 'Reply',
   settings: 'Settings',
@@ -97,6 +99,11 @@ export function renderPanel(name, s, ui) {
   }
   const tools = { ...ui, html, escape, click, save };
   if (name === 'today') return ui.today.panel(tools);
+  if (name === 'inbox') {
+    if (s.owner) return inboxPanel(s, tools);
+    html('<p>Inbox lives on the host PC.</p>');
+    return;
+  }
   if (name === 'quick') return shortcuts(s, tools);
   if (name === 'reader') return reader(ui.turn, tools);
   if (name === 'history') return conversation(s, tools);
@@ -217,6 +224,9 @@ export function renderPanel(name, s, ui) {
                 'required min="1" max="480"'
               ) +
               check('Only count gaming', 'gamesOnly', p.gamesOnly) +
+              check('Silent reactions while sharing screen', 'pallasReactions', p.pallasReactions === true) +
+              check('Remember clipboard history on this PC', 'clipboardHistory', p.clipboardHistory === true) +
+              check('Remember screen captions while sharing (local timeline)', 'screenTimeline', p.screenTimeline === true) +
               '<details><summary>Recognize additional games</summary>' +
               field(
                 'Game or process names, separated by commas',
@@ -231,6 +241,48 @@ export function renderPanel(name, s, ui) {
         }
       </form>
       ${s.owner ? '' : '<p>Save shared voice preferences on your PC.</p>'}
+      ${
+        s.owner
+          ? `<h3>Weather</h3>
+        <label for="weatherPlace">Place</label>
+        <input id="weatherPlace" type="text" maxlength="80" placeholder="City" value="${escape(s.weatherPlace?.place || '')}">
+        <button type="button" id="saveWeather" class="wide">${icon('cloud')} Save weather location</button>
+        <p>${s.weather ? escape(`${s.weather.temp}°C, ${s.weather.description}`) : 'Uses Open-Meteo (CC BY 4.0). Coordinates are rounded before leaving the PC.'}</p>
+        <h3>Calendar feeds</h3>
+        <div id="calFeeds">${
+          (s.calendarFeeds || [])
+            .map(
+              (f) =>
+                `<div class="row">${escape(f.name)}<small>${f.count ?? 0} events${f.error ? ' · ' + escape(f.error) : ''}</small><button type="button" data-removefeed="${escape(f.id)}" aria-label="Remove ${escape(f.name)}">${icon('x')}</button></div>`
+            )
+            .join('') || '<p>No calendars yet.</p>'
+        }</div>
+        <label for="feedName">Calendar name</label><input id="feedName" placeholder="Work">
+        <label for="feedUrl">ICS URL</label><input id="feedUrl" placeholder="https://…/calendar.ics">
+        <button type="button" id="addFeed" class="wide">${icon('calendar-plus')} Add calendar feed</button>
+        <h3>Dictation</h3>
+        <p>${
+          s.dictation?.canDictate
+            ? 'Bind a desktop key to <code>node scripts/dictate.js</code>. ' +
+              (s.dictation.canInsert
+                ? 'Typing method: ' + escape(s.dictation.injection) + '.'
+                : 'No typing backend — text will be copied. Press Ctrl+V.')
+            : 'Install parecord and wl-copy to enable dictation.'
+        }</p>
+        <h3>Skills</h3>
+        <div id="skillList">${
+          (s.skills || [])
+            .map(
+              (sk) =>
+                `<div class="row"><div><strong>${escape(sk.name)}</strong><small>${escape((sk.phrases || []).join(' · '))}${sk.schedule ? ' · daily ' + escape(sk.schedule) : ''}${sk.errors?.length ? ' · ' + escape(sk.errors.join(' ')) : ''}</small></div><select data-skillmode="${escape(sk.slug)}" aria-label="Mode for ${escape(sk.name)}"><option value="inherit"${sk.mode === 'inherit' ? ' selected' : ''}>Use scopes</option><option value="ask"${sk.mode === 'ask' ? ' selected' : ''}>Ask first</option><option value="off"${sk.mode === 'off' ? ' selected' : ''}>Off</option></select></div>`
+            )
+            .join('') || '<p>Add a folder with skill.json under .local/skills.</p>'
+        }</div>
+        <button type="button" id="reloadSkills" class="wide">${icon('refresh-cw')} Reload skills</button>
+        <h3>MCP server</h3>
+        <p>Local endpoint <code>http://127.0.0.1:47831/mcp</code> (loopback only). Clients authenticate with the bearer key in <code>.local/mcp.key</code>. Exposes Today, memory, Inbox, loops, weather, calendar, device list and skill list tools.</p>`
+          : ''
+      }
       <h3>Animation</h3>
       <label for="fps">Frame rate on this device</label>
       <select id="fps">${[
@@ -270,6 +322,9 @@ export function renderPanel(name, s, ui) {
         ...values,
         breaks: $('#autoBreaks')?.checked,
         gamesOnly: $('#gamesOnly')?.checked,
+        pallasReactions: $('#pallasReactions')?.checked,
+        clipboardHistory: $('#clipboardHistory')?.checked,
+        screenTimeline: $('#screenTimeline')?.checked,
         voice: +values.voice,
         speed: +values.speed,
         minutes: +values.minutes
@@ -324,6 +379,47 @@ export function renderPanel(name, s, ui) {
         };
     });
     if (s.owner) {
+      click('#saveWeather', async () => {
+        const place = $('#weatherPlace').value.trim();
+        if (!place) throw new Error('Enter a place name.');
+        await request('weather', { action: 'setPlace', place });
+        await refresh(true);
+        open('settings');
+        notify('Weather location saved.');
+      });
+      click('#addFeed', async () => {
+        const url = $('#feedUrl').value.trim();
+        const name = $('#feedName').value.trim();
+        if (!url) throw new Error('Enter a calendar ICS URL.');
+        await request('calendar', { action: 'addFeed', name, url });
+        await refresh(true);
+        open('settings');
+        notify('Calendar added.');
+      });
+      for (const b of target.querySelectorAll('[data-removefeed]'))
+        b.onclick = run(async () => {
+          await request('calendar', { action: 'removeFeed', id: b.dataset.removefeed });
+          await refresh(true);
+          open('settings');
+        });
+      for (const sel of target.querySelectorAll('[data-skillmode]'))
+        sel.onchange = async () => {
+          try {
+            await request('skillMode', {
+              slug: sel.dataset.skillmode,
+              mode: sel.value === 'inherit' ? null : sel.value
+            });
+            await refresh(true);
+          } catch (err) {
+            notify(err.message);
+          }
+        };
+      click('#reloadSkills', async () => {
+        await request('skillReload', {});
+        await refresh(true);
+        open('settings');
+        notify('Skills reloaded.');
+      });
       click('#quit', () => {
         if (confirm('Stop Athena on this PC and disconnect all paired devices until you reopen it?'))
           return ui.quit();

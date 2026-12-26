@@ -15,7 +15,7 @@ enum { WKNavigationActionPolicyCancel=0, WKNavigationActionPolicyAllow=1,
        WKNavigationResponsePolicyCancel=0, WKNavigationResponsePolicyAllow=1,
        NSUTF8StringEncoding=4, NSRegularExpressionSearch=1024, NSURLErrorCancelled=-999,
        UIScrollViewContentInsetAdjustmentNever=2, UIUserInterfaceStyleDark=2 };
-@class NSDictionary, UIApplication, WKNavigation;
+@class NSDictionary, NSData, UIApplication, WKNavigation;
 @protocol UIApplicationDelegate @end
 @protocol WKNavigationDelegate @end
 __attribute__((objc_root_class))
@@ -101,6 +101,8 @@ __attribute__((objc_root_class))
 - (WKNavigation*)loadRequest:(NSURLRequest*)request;
 - (void)stopLoading;
 - (WKNavigation*)loadHTMLString:(NSString*)html baseURL:(NSURL*)base;
+@property(readonly) NSURL *URL;
+- (void)evaluateJavaScript:(NSString*)script completionHandler:(void (^)(id result, NSError *error))handler;
 @end
 @interface WKFrameInfo : NSObject
 @property(readonly) BOOL isMainFrame;
@@ -128,7 +130,17 @@ extern void CFRelease(const void *);
 extern unsigned char *CC_SHA256(const void *,unsigned int,unsigned char *);
 @interface NSString (Pin)
 + (instancetype)stringWithUTF8String:(const char *)bytes;
++ (instancetype)stringWithFormat:(NSString*)format, ...;
 - (NSString*)substringFromIndex:(NSUInteger)offset;
+@end
+@interface NSString (Share)
+- (NSString*)stringByRemovingPercentEncoding;
+- (BOOL)hasPrefix:(NSString*)prefix;
+- (NSRange)rangeOfString:(NSString*)text;
+- (NSData*)dataUsingEncoding:(NSUInteger)encoding;
+@end
+@interface NSData : NSObject
+- (NSString*)base64EncodedStringWithOptions:(NSUInteger)options;
 @end
 @interface NSURLProtectionSpace : NSObject
 @property(readonly) SecTrustRef serverTrust;

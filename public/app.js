@@ -1069,3 +1069,22 @@ window.addEventListener('online', resumeConnection);
 window.addEventListener('pagehide', () => devices.stop());
 window.addEventListener('pageshow', () => devices.start());
 setInterval(resumeConnection, 5500);
+
+// Phone share bridge: Android share sheet and iOS "Open URL" shortcuts hand text to this hook.
+window.__athenaShare = async (text) => {
+  const value = String(text || '').trim().slice(0, 20000);
+  if (!value) return false;
+  const isLink = /^https?:\/\/\S+$/i.test(value);
+  try {
+    await request(
+      'capture',
+      isLink ? { action: 'add', kind: 'link', url: value } : { action: 'add', kind: 'note', text: value, source: 'share' }
+    );
+    open('inbox');
+    notify('Saved to Inbox.');
+    return true;
+  } catch (e) {
+    notify(e.message);
+    return false;
+  }
+};

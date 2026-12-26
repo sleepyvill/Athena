@@ -1,0 +1,10 @@
+{
+  "name": "Wind down",
+  "phrases": ["wind down", "start wind down"],
+  "scopes": ["audio", "routines"],
+  "steps": [
+    { "do": "command", "text": "set volume to 25" },
+    { "do": "agenda", "kind": "timer", "title": "Wind down", "minutes": 5 },
+    { "do": "note", "text": "Wind down routine started" }
+  ]
+}

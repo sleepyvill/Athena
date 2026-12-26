@@ -16,6 +16,38 @@ public final class Athena extends Activity {
     private static final String SETUP = "https://setup.athena.invalid";
     private WebView web;
     private ValueCallback<Uri[]> chooser;
+    private String pendingShare;
+
+    private static String shareText(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return null;
+        if (!"text/plain".equals(intent.getType())) return null;
+        CharSequence value = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (value == null && intent.getClipData() != null && intent.getClipData().getItemCount() > 0)
+            value = intent.getClipData().getItemAt(0).coerceToText(null);
+        if (value == null) return null;
+        String text = value.toString().trim();
+        return text.isEmpty() ? null : text.substring(0, Math.min(text.length(), 20000));
+    }
+    private void deliverShare() {
+        if (pendingShare == null || server == null || web.getUrl() == null ||
+            !server.equals(origin(Uri.parse(web.getUrl())))) return;
+        String text = pendingShare;
+        pendingShare = null;
+        try {
+            String encoded = android.util.Base64.encodeToString(text.getBytes("UTF-8"), android.util.Base64.NO_WRAP);
+            web.evaluateJavascript("(function(){try{var t=decodeURIComponent(escape(atob('" + encoded +
+                "')));if(window.__athenaShare)window.__athenaShare(t);}catch(e){}})()", null);
+        } catch (Exception ignored) {}
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String text = shareText(intent);
+        if (text != null) {
+            pendingShare = text;
+            deliverShare();
+        }
+    }
     private void finishPicker(Uri uri) {
         ValueCallback<Uri[]> pendingFile=chooser;
         chooser=null;
@@ -92,6 +124,7 @@ public final class Athena extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        pendingShare = shareText(getIntent());
         web = new WebView(this);
         web.setBackgroundColor(0xff0a0919);
         setContentView(web);
@@ -102,7 +135,7 @@ public final class Athena extends Activity {
             return insets;
         });
         WebSettings s = web.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " AthenaCompanion/1.3");
+        s.setUserAgentString(s.getUserAgentString() + " AthenaCompanion/1.4");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
@@ -134,6 +167,7 @@ public final class Athena extends Activity {
                 if (server != null && server.equals(origin(Uri.parse(url)))) {
                     web.removeCallbacks(timeout);
                     getPreferences(0).edit().putString("server", server).putString("pin",pin).apply();
+                    deliverShare();
                 }
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {

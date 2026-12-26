@@ -1,0 +1,195 @@
+// Minimal Streamable-HTTP MCP server (JSON-RPC 2.0). Tools only, no prompts/resources.
+// Exposes safe local data and notes to external MCP clients; desktop/device control stays on the host UI.
+const PROTOCOL = '2025-03-26';
+
+const tools = [
+  {
+    name: 'athena_today_list',
+    description: 'List open Today tasks, reminders and timers.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'athena_today_add_task',
+    description: 'Add a task to the Athena Today list.',
+    inputSchema: { type: 'object', properties: { title: { type: 'string', maxLength: 180 } }, required: ['title'], additionalProperties: false }
+  },
+  {
+    name: 'athena_agenda_add_timer',
+    description: 'Start a timer in Athena Today.',
+    inputSchema: {
+      type: 'object',
+      properties: { minutes: { type: 'number', minimum: 1, maximum: 1440 }, title: { type: 'string', maxLength: 120 } },
+      required: ['minutes'],
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'athena_remember',
+    description: 'Save a memory note on the host PC.',
+    inputSchema: { type: 'object', properties: { text: { type: 'string', maxLength: 250 } }, required: ['text'], additionalProperties: false }
+  },
+  {
+    name: 'athena_memory_list',
+    description: 'List saved memories, optionally filtered by words.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: 200 } }, additionalProperties: false }
+  },
+  {
+    name: 'athena_inbox_add',
+    description: 'Save a note or link to the Athena Inbox.',
+    inputSchema: {
+      type: 'object',
+      properties: { text: { type: 'string', maxLength: 20000 }, url: { type: 'string', maxLength: 1500 } },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'athena_inbox_search',
+    description: 'Full-text search over the Athena Inbox.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: 200 } }, required: ['query'], additionalProperties: false }
+  },
+  {
+    name: 'athena_loops_list',
+    description: 'List open hanging loops and pending candidates.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'athena_weather_now',
+    description: 'Current weather summary at the configured place.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'athena_calendar_upcoming',
+    description: 'Upcoming calendar events from configured ICS feeds.',
+    inputSchema: {
+      type: 'object',
+      properties: { days: { type: 'number', minimum: 1, maximum: 30 } },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'athena_device_list',
+    description: 'List configured devices and their permission modes.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'athena_skills_list',
+    description: 'List installed skills and validation state.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  }
+];
+const names = new Set(tools.map((t) => t.name));
+
+const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const textResult = (text, isError = false) => ({ content: [{ type: 'text', text: String(text) }], isError });
+
+export function createMcp({ handle, weather, calendar, capture, clock = () => new Date() }) {
+  async function call(name, args = {}) {
+    const a = args && typeof args === 'object' ? args : {};
+    if (name === 'athena_today_list') {
+      const state = await handle('state', {});
+      const open = (state.agenda || []).filter((t) => !t.done);
+      return textResult(JSON.stringify(open.map(({ id, kind, title, due, duration, star }) => ({ id, kind, title, due, duration, star })), null, 2));
+    }
+    if (name === 'athena_today_add_task') {
+      const title = str(a.title, 180);
+      if (!title) return textResult('title is required', true);
+      await handle('agenda', { action: 'add', kind: 'task', title, solo: false });
+      return textResult('Task added: ' + title);
+    }
+    if (name === 'athena_agenda_add_timer') {
+      const minutes = Number(a.minutes);
+      if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440) return textResult('minutes must be 1-1440', true);
+      await handle('agenda', {
+        action: 'add',
+        kind: 'timer',
+        title: str(a.title, 120) || 'Timer',
+        duration: Math.round(minutes * 60000),
+        solo: false
+      });
+      return textResult('Timer started for ' + minutes + ' minutes.');
+    }
+    if (name === 'athena_remember') {
+      const text = str(a.text, 250);
+      if (!text) return textResult('text is required', true);
+      await handle('remember', { text });
+      return textResult('Memory saved.');
+    }
+    if (name === 'athena_memory_list') {
+      const state = await handle('state', {});
+      const q = str(a.query, 200).toLowerCase();
+      const terms = q.match(/[a-z0-9]{3,}/g) || [];
+      const list = (state.memories || []).filter((m) => !terms.length || terms.some((t) => m.text.toLowerCase().includes(t)));
+      return textResult(list.map((m) => m.text).join('\n') || 'No matching memories.');
+    }
+    if (name === 'athena_inbox_add') {
+      const text = str(a.text, 20000);
+      const url = str(a.url, 1500);
+      if (!text && !url) return textResult('text or url is required', true);
+      const result = await handle('capture', url ? { action: 'add', kind: 'link', url, text } : { action: 'add', kind: 'note', text });
+      return textResult('Saved to inbox: ' + result.item.title);
+    }
+    if (name === 'athena_inbox_search') {
+      const items = capture().search(str(a.query, 200), { space: 'shared', limit: 10 });
+      return textResult(items.length ? items.map((i) => `[${i.kind}] ${i.title}${i.snippet ? ' — ' + i.snippet.replace(/[\[\]]/g, '') : ''}`).join('\n') : 'No matches.');
+    }
+    if (name === 'athena_loops_list') {
+      const state = await handle('state', {});
+      const items = state.loops?.items || [];
+      return textResult(items.map((i) => `${i.state === 'open' ? 'Open' : 'Candidate'}: ${i.text} (${i.age}d)`).join('\n') || 'Nothing hanging.');
+    }
+    if (name === 'athena_weather_now') {
+      const reply = await weather.answer('what is the weather');
+      return textResult(reply || 'No weather data available.');
+    }
+    if (name === 'athena_calendar_upcoming') {
+      const days = Math.min(30, Math.max(1, Number(a.days) || 7));
+      const now = clock().getTime();
+      const list = calendar.upcoming(now, now + days * 86400000).slice(0, 20);
+      return textResult(
+        list.length
+          ? list.map((e) => `${new Date(e.start).toISOString()} ${e.title}${e.location ? ' @ ' + e.location : ''}`).join('\n')
+          : 'No upcoming events.'
+      );
+    }
+    if (name === 'athena_device_list') {
+      const state = await handle('state', {});
+      return textResult(JSON.stringify((state.devices || []).map(({ name, type, mode, shared }) => ({ name, type, mode, shared })), null, 2));
+    }
+    if (name === 'athena_skills_list') {
+      const state = await handle('state', {});
+      return textResult(JSON.stringify((state.skills || []).map(({ slug, name, phrases, valid, mode }) => ({ slug, name, phrases, valid, mode })), null, 2));
+    }
+    return textResult('Unknown tool.', true);
+  }
+
+  async function handleMessage(msg) {
+    if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
+      return { jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32600, message: 'Invalid Request' } };
+    }
+    const notification = msg.id === undefined || msg.id === null;
+    const reply = (result) => (notification ? null : { jsonrpc: '2.0', id: msg.id, result });
+    const fail = (code, message) => (notification ? null : { jsonrpc: '2.0', id: msg.id, error: { code, message } });
+    if (msg.method === 'initialize') {
+      return reply({
+        protocolVersion: typeof msg.params?.protocolVersion === 'string' ? msg.params.protocolVersion : PROTOCOL,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'athena', version: '1.4.0' }
+      });
+    }
+    if (msg.method === 'notifications/initialized' || msg.method.startsWith('notifications/')) return null;
+    if (msg.method === 'ping') return reply({});
+    if (msg.method === 'tools/list') return reply({ tools });
+    if (msg.method === 'tools/call') {
+      const name = msg.params?.name;
+      if (!names.has(name)) return fail(-32602, 'Unknown tool.');
+      try {
+        return reply(await call(name, msg.params?.arguments || {}));
+      } catch (e) {
+        return reply(textResult(String(e?.message || 'Tool failed.'), true));
+      }
+    }
+    return fail(-32601, 'Method not found');
+  }
+
+  return { handle: handleMessage, tools };
+}

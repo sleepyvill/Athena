@@ -138,6 +138,25 @@ export function handler(
       if (req.headers.host !== new URL(address).host) return send({}, 403);
       const url = new URL(req.url, address);
       const path = url.pathname;
+      if (!remote && req.method === 'POST' && path === '/mcp') {
+        const auth = req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+        if (!auth || auth !== hub.mcpKey) return send({ error: 'Unauthorized' }, 401);
+        if (req.headers.origin && req.headers.origin !== address) return send({}, 403);
+        if (!/^application\/json\b/i.test(req.headers['content-type'] || ''))
+          return send({ error: 'Content-Type must be application/json' }, 415);
+        let msg;
+        try {
+          msg = JSON.parse((await readBody(req, 65536)).toString('utf8'));
+        } catch {
+          return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400);
+        }
+        const out = await hub.mcp.handle(msg);
+        if (out === null) {
+          res.writeHead(202);
+          return res.end();
+        }
+        return send(out);
+      }
       if (req.method === 'GET') {
         if (path === '/icons.svg') return send(symbols, 200, types['.svg']);
         if (!remote && path === '/instance' && /^[a-f0-9]{32}$/.test(url.searchParams.get('nonce'))) {
@@ -181,7 +200,16 @@ export function handler(
           uploads--;
         }
       }
-      const limit = op === 'listen' ? 960000 : op === 'wake' ? 112000 : op === 'vision' ? 420000 : 16384;
+      const limit =
+        op === 'listen'
+          ? 960000
+          : op === 'wake'
+            ? 112000
+            : op === 'vision'
+              ? 420000
+              : op === 'capture'
+                ? 120000
+                : 16384;
       const raw = await readBody(req, limit);
       const body = ['listen', 'vision', 'wake'].includes(op) ? {} : JSON.parse(raw);
       check(body && typeof body === 'object' && !Array.isArray(body));
@@ -265,8 +293,13 @@ export function handler(
           check(['screen', 'camera'].includes(source));
           const observe = id === 'owner' && !remote ? hub.observe(source) : null;
           const text = await scenes.sample(id, source, raw);
-          if (text) observe?.(text);
-          return send({ text });
+          if (text) {
+            observe?.(text);
+            if (id === 'owner' && !remote) hub.timeline(text, source);
+          }
+          const reaction =
+            id === 'owner' && !remote && source === 'screen' && text ? hub.reactions.maybe(text) : null;
+          return send({ text, reaction });
         }
         if (op === 'blind') {
           check(
@@ -330,6 +363,7 @@ async function main() {
   const quit = () => {
     hub.agenda.stop();
     hub.breaks.stop();
+    hub.calendar.stop();
     desktopCapture?.stop(true);
     closeVoice();
     stopVision();

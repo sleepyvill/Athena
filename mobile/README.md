@@ -12,6 +12,12 @@ The Android APK and iPhone IPA bundle an offline setup page and open your own At
 
 6. Tap the paperclip for [screenshots, media, live voice and independent chat](../README.md#connect-a-conversation-or-send-media). Install version 1.3 or newer on Android to use the file picker.
 
+## Version 1.4
+
+- **Android share sheet** — share text or a link from any app to **Athena → Save to Athena**. When connected, the text is saved to the shared Inbox (links are fetched by the PC) and Inbox opens.
+- **iPhone Shortcuts** — open `athena://share?text=…` (URL-encoded text) to save a note or link to the Inbox through the same hook. Add it as a Shortcut action from the Share Sheet or a widget.
+- Both companions bumped to 1.4 (Android versionCode 5, iOS bundle 5). The in-app recorder and pairing flow are unchanged.
+
 Keep the app in the foreground during voice conversations. Background wake listening and screen capture depend on OS and web view capabilities. The iPhone build must be signed for your device. Browser tests alone cannot verify a particular iPhone or signing service.
 
 ## Build from the project root

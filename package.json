@@ -18,6 +18,7 @@
     "test:browser": "node scripts/browser-test.js",
     "install:linux": "node scripts/install-linux.js",
     "phone": "node scripts/phone.js",
+    "dictate": "node scripts/dictate.js",
     "format": "prettier --write \"src/**/*.js\" \"public/*.{js,css,html}\" \"scripts/*.js\" \"test/*.js\""
   },
   "dependencies": {
@@ -26,6 +27,7 @@
     "jsqr": "1.4.0",
     "lucide-static": "1.94.0",
     "mqtt": "5.18.0",
+    "node-ical": "^0.28.0",
     "node-llama-cpp": "3.22.4",
     "phonemizer": "1.2.1",
     "qrcode": "1.5.4",

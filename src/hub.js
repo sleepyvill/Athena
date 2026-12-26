@@ -6,18 +6,33 @@ import { join, isAbsolute } from 'node:path';
 import { available, hasVision, hasWake, hasParakeet } from './paths.js';
 import { createBreaks, matchesGame } from './breaks.js';
 import { route, scopes, deviceAction } from './commands.js';
-import { check, createDevice, normalize, ports, InputError } from './devices.js';
+import { check, createDevice, normalize, ports, sendDevice, InputError } from './devices.js';
 import { goAccess, goModels, GoLimit } from './opencode-go.js';
 import { settings, providers, providerKey } from './providers.js';
 import { converse } from './chat.js';
 import { createLearning, activityOf } from './learning.js';
-import { foregroundApp } from './desktop.js';
+import { launch, foregroundApp, controlAudio, appAction } from './desktop.js';
+import { createCapture, fetchLink } from './capture.js';
+import { createCalendar } from './calendar.js';
+import { createWeather } from './weather.js';
+import { createLoops } from './loops.js';
+import { createReactions } from './reactions.js';
+import { loadSkills, matchSkill } from './skills.js';
+import { composeReply, claimFilter, phraseMatches } from './policy.js';
+import { looksLikeAction, planAction } from './planner.js';
+import { dictationCapabilities, insertText, sanitizeInsert } from './dictate.js';
+import { createClipboard } from './clipboard.js';
+import { createMcp } from './mcp.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
 const read = (file, fallback) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback);
 
-export function createHub(directory, phoneUrl = '', { clock, foreground = foregroundApp } = {}) {
+export function createHub(
+  directory,
+  phoneUrl = '',
+  { clock, foreground = foregroundApp, planner = planAction, dictateInsert = insertText } = {}
+) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   if (process.platform !== 'win32') chmodSync(directory, 0o700);
   const path = join(directory, 'athena.json');
@@ -66,6 +81,86 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
   const learning = createLearning(db, save, clock);
   db.profile.breaks ??= true;
   db.profile.gamesOnly ??= false;
+  db.profile.pallasReactions ??= false;
+  db.profile.clipboardHistory ??= false;
+  db.profile.screenTimeline ??= false;
+  db.receipts ??= [];
+  db.skillNotes ??= {};
+  db.skillSchedule ??= {};
+  const mcpFile = join(directory, 'mcp.key');
+  if (!existsSync(mcpFile)) writeFileSync(mcpFile, token(), { flag: 'wx', mode: 0o600 });
+  const mcpKey = readFileSync(mcpFile, 'utf8').trim();
+  const loops = createLoops(db, save, clock);
+  const weather = createWeather({ dir: directory, clock: clock ? () => clock() : () => new Date() });
+  const calendar = createCalendar({ dir: directory, clock: clock ? () => clock() : () => new Date() });
+  if (calendar.summary().length) calendar.start();
+  const reactions = createReactions({
+    profile: () => db.profile,
+    clock: () => (clock ? +clock() : Date.now())
+  });
+  const captureFile = join(directory, 'athena.db');
+  let captureDb;
+  const capture = () => (captureDb ??= createCapture(captureFile, { clock }));
+  let skills = [];
+  const skillDir = join(directory, 'skills');
+  async function reloadSkills() {
+    const ctx = {
+      devices: db.devices,
+      routines,
+      route,
+      normalize
+    };
+    skills = await loadSkills(skillDir, ctx);
+    if (skills.some((s) => s.valid && s.schedule) && !scheduleTimer) {
+      scheduleTimer = setInterval(() => checkSkillSchedules().catch(() => {}), 30000);
+      scheduleTimer.unref?.();
+    }
+    return skills.map(({ slug, name, phrases, scopes, steps, errors, valid, schedule }) => ({
+      slug,
+      name,
+      phrases,
+      scopes,
+      steps: steps.map((s) => ({ ...s, do: s.do })),
+      errors,
+      valid,
+      schedule: schedule || null
+    }));
+  }
+  let skillsReady = reloadSkills().catch(() => []);
+  let caps;
+  const desktopCaps = () => (caps ??= dictationCapabilities());
+  const clipboard = createClipboard({ db, save, clock, caps: desktopCaps() });
+  let scheduleTimer;
+  function localDayKey(date) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+  }
+  async function checkSkillSchedules() {
+    await skillsReady;
+    const date = clock ? clock() : new Date();
+    const hhmm = String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+    const day = localDayKey(date);
+    let fired = false;
+    for (const skill of skills.filter((s) => s.valid && s.schedule)) {
+      if (skill.schedule !== hhmm || db.skillSchedule[skill.slug] === day) continue;
+      db.skillSchedule[skill.slug] = day;
+      save();
+      try {
+        const override = db.skillPermissions?.[skill.slug];
+        if (override === 'off' || override === 'ask') continue;
+        const cmd = skillCommand(skill, 'owner');
+        if (cmd.forceAsk) continue;
+        if (cmd.scope != null) {
+          const mode = ensureAccess('owner', cmd.scope);
+          if (mode === 'ask') continue;
+        }
+        await cmd.execute();
+        fired = true;
+      } catch {}
+    }
+    return fired;
+  }
+  if (db.profile.clipboardHistory) clipboard.start();
   const breaks = createBreaks({
     profile: () => db.profile,
     foreground,
@@ -132,7 +227,37 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
             url,
             hasKey: !!providerKey(db.config),
             localFallback: db.config.localFallback === true,
-            routines: routines.map((r) => r.name)
+            routines: routines.map((r) => r.name),
+            loops: loops.view(),
+            calendar: calendar.todayAndTomorrow().slice(0, 6).map(({ uid, title, start, end, allDay, location, feed }) => ({ uid, title, start, end, allDay, location, feed })),
+            calendarFeeds: calendar.summary(),
+            weather: weather.summary() || null,
+            weatherPlace: weather.config(),
+            receipts: db.receipts.slice(-20),
+            inbox: capture().count({ space: 'shared' }),
+            skills: skills.map(({ slug, name, phrases, scopes, errors, valid, schedule }) => ({
+              slug,
+              name,
+              phrases,
+              scopes,
+              valid,
+              errors,
+              schedule: schedule || null,
+              mode: db.skillPermissions?.[slug] || 'inherit'
+            })),
+            clipboardCount: db.clipboard?.items?.length || 0,
+            screenTimeline: db.profile.screenTimeline === true,
+            dictation: (() => {
+              const c = desktopCaps();
+              return {
+                canDictate: c.canDictate,
+                canInsert: c.canInsert,
+                injection: c.injection,
+                injectionNote: c.injectionNote,
+                recording: c.recording,
+                clipboard: c.clipboardWrite
+              };
+            })()
           }
         : {})
     };
@@ -158,20 +283,266 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     check(mode !== 'off', 'Access is blocked in Devices.');
     return mode;
   }
+  function recordReceipt(entry) {
+    db.receipts.push({ id: randomUUID(), at: Date.now(), ...entry });
+    if (db.receipts.length > 200) db.receipts = db.receipts.slice(-200);
+    save();
+  }
   async function dispatch(id, cmd, approved = false) {
     if (cmd.reply) return cmd;
-    if (ensureAccess(id, cmd.scope) === 'ask' && !approved) {
+    let mode = 'allow';
+    if (cmd.scope != null) mode = ensureAccess(id, cmd.scope);
+    if ((mode === 'ask' || cmd.forceAsk) && !approved) {
       const ticket = token();
       for (const [k, t] of pending) if (Date.now() > t.expires || t.id === id) pending.delete(k);
+      cmd.phrase ??= cmd.label;
       pending.set(ticket, { id, cmd, expires: Date.now() + 60000 });
-      return { ticket, reply: cmd.label, approval: true };
+      return { ticket, reply: cmd.label, approval: true, phrase: cmd.phrase };
     }
     try {
-      return { reply: await cmd.execute() };
+      const output = await cmd.execute();
+      if (!cmd.noWrap)
+        recordReceipt({
+          source: cmd.source || 'command',
+          scope: cmd.scope || 'host',
+          label: cmd.label,
+          ok: true,
+          verified: cmd.verified || 'accepted'
+        });
+      return { reply: output };
     } catch (e) {
+      if (!cmd.noWrap)
+        recordReceipt({
+          source: cmd.source || 'command',
+          scope: cmd.scope || 'host',
+          label: cmd.label || 'action',
+          ok: false,
+          verified: 'failed',
+          detail: String(e?.message || '').slice(0, 160)
+        });
       if (e instanceof InputError) throw e;
       throw new InputError('That action failed. Check the app, device connection and OS permissions.');
     }
+  }
+
+  function skillStepsFor(skill, id) {
+    return skill.steps.map((step) => {
+      if (step.do === 'command') {
+        return {
+          scope: step.scope,
+          label: step.text,
+          execute: async () => {
+            const cmd = await route(step.text, visibleDevices(id), id === 'owner' ? routines : []);
+            if (!cmd || cmd.reply) throw new InputError('A skill step is not a built-in action.');
+            ensureAccess(id, cmd.scope);
+            return cmd.execute();
+          }
+        };
+      }
+      if (step.do === 'device') {
+        const d = visibleDevices(id).find((x) => x.id === step.deviceId);
+        if (!d) throw new InputError('A device in that skill is unavailable.');
+        return {
+          scope: d.id,
+          label: (step.state === 'on' ? 'turn on ' : step.state === 'off' ? 'turn off ' : 'check ') + d.name,
+          execute: () => sendDevice(d, step.state, step.brightness)
+        };
+      }
+      if (step.do === 'routine') {
+        const r = routines.find((x) => normalize(x.name) === normalize(step.name));
+        if (!r) throw new InputError('A routine in that skill is missing.');
+        return {
+          scope: 'routines',
+          label: 'run ' + r.name,
+          execute: () => launch(r.program, r.args)
+        };
+      }
+      if (step.do === 'agenda') {
+        const body =
+          step.kind === 'timer'
+            ? { action: 'add', kind: 'timer', title: step.title, duration: step.minutes * 60000 }
+            : { action: 'add', kind: 'task', title: step.title };
+        return {
+          scope: null,
+          label: (step.kind === 'timer' ? 'start ' + step.minutes + ' minute timer ' : 'add task ') + step.title,
+          execute: async () => {
+            agenda.change(id, body);
+            save();
+          }
+        };
+      }
+      if (step.do === 'note') {
+        return {
+          scope: null,
+          label: 'note: ' + step.text.slice(0, 60),
+          execute: async () => {
+            const lane = (db.skillNotes[skill.slug] ??= []);
+            lane.push({ text: step.text, at: Date.now() });
+            if (lane.length > 20) db.skillNotes[skill.slug] = lane.slice(-20);
+            save();
+          }
+        };
+      }
+      throw new InputError('Unsupported skill step.');
+    });
+  }
+
+  function skillCommand(skill, id) {
+    const override = db.skillPermissions?.[skill.slug];
+    check(override !== 'off', 'That skill is turned off in Settings.');
+    const steps = skillStepsFor(skill, id);
+    const scoped = steps.filter((s) => s.scope != null);
+    let askScope = null;
+    let firstScope = null;
+    for (const s of scoped) {
+      const mode = ensureAccess(id, s.scope);
+      if (!firstScope) firstScope = s.scope;
+      if (mode === 'ask' && !askScope) askScope = s.scope;
+    }
+    const cmd = {
+      scope: askScope || firstScope,
+      forceAsk: override === 'ask',
+      noWrap: true,
+      source: 'skill:' + skill.slug,
+      skill: skill.slug,
+      label: 'Run ' + skill.name + ': ' + steps.map((s) => s.label).join('; '),
+      phrase: skill.name,
+      steps,
+      execute: () => executeSteps(id, steps, 'skill:' + skill.slug)
+    };
+    return cmd;
+  }
+
+  async function executeSteps(id, steps, source) {
+    const receipts = [];
+    for (const s of steps) {
+      try {
+        await s.execute();
+        receipts.push({ label: s.label, ok: true, verified: 'accepted', scope: s.scope || 'host' });
+      } catch (e) {
+        receipts.push({ label: s.label, ok: false, verified: 'failed', scope: s.scope || 'host', detail: String(e?.message || '').slice(0, 160) });
+        break;
+      }
+    }
+    for (const r of receipts) recordReceipt({ source, ...r });
+    return composeReply(receipts);
+  }
+
+  function plannerCapabilities() {
+    const list = [
+      { do: 'device.control', fields: '{"device": string, "state": "on"|"off"|"status", "brightness"?: 0-100}' },
+      { do: 'audio.set', fields: '{"level": 0-100}' },
+      { do: 'audio.media', fields: '{"action": "play pause"|"next track"|"previous track"}' },
+      { do: 'app.open', fields: '{"name": string}' },
+      { do: 'routine.run', fields: '{"name": string}' },
+      { do: 'agenda.timer', fields: '{"minutes": 1-1440, "title": string}' }
+    ];
+    for (const s of skills.filter((x) => x.valid).slice(0, 20))
+      list.push({ do: 'skill.run', fields: '{"slug": "' + s.slug + '"}' });
+    return list;
+  }
+
+  async function resolvePlanCall(id, call) {
+    const refuse = (why) => ({ refuse: true, why });
+    if (call.do === 'device.control') {
+      const d = visibleDevices(id).find((x) => normalize(x.name) === normalize(String(call.device || '')));
+      if (!d) return refuse('I couldn’t find that device.');
+      const state = call.state;
+      if (!['on', 'off', 'status'].includes(state)) return refuse('Unsupported device state.');
+      let brightness;
+      if (call.brightness !== undefined) {
+        brightness = Number(call.brightness);
+        if (!Number.isInteger(brightness) || brightness < 0 || brightness > 100)
+          return refuse('Brightness must be 0 to 100.');
+      }
+      return {
+        scope: d.id,
+        label: state === 'status' ? 'check ' + d.name : brightness !== undefined ? 'set ' + d.name + ' to ' + brightness + '%' : (state === 'on' ? 'turn on ' : 'turn off ') + d.name,
+        execute: () => sendDevice(d, state, brightness)
+      };
+    }
+    if (call.do === 'audio.set') {
+      const level = Number(call.level);
+      if (!Number.isInteger(level) || level < 0 || level > 100) return refuse('Volume must be 0 to 100.');
+      return {
+        scope: 'audio',
+        label: 'set volume to ' + level + '%',
+        execute: () => controlAudio('volume', level)
+      };
+    }
+    if (call.do === 'audio.media') {
+      const action = String(call.action || '');
+      if (!['play pause', 'next track', 'previous track'].includes(action)) return refuse('Unsupported media action.');
+      return { scope: 'audio', label: action, execute: () => controlAudio(action) };
+    }
+    if (call.do === 'app.open') {
+      const name = normalize(String(call.name || '')).slice(0, 60);
+      if (!name) return refuse('Which app?');
+      const open = await appAction(name);
+      if (!open) return refuse('I couldn’t find that app.');
+      return { scope: 'apps', label: 'open ' + name, execute: open };
+    }
+    if (call.do === 'routine.run') {
+      const r = routines.find((x) => normalize(x.name) === normalize(String(call.name || '')));
+      if (!r) return refuse('I couldn’t find that routine.');
+      return { scope: 'routines', label: 'run ' + r.name, execute: () => launch(r.program, r.args) };
+    }
+    if (call.do === 'agenda.timer') {
+      const minutes = Number(call.minutes);
+      if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440) return refuse('Timer must be 1 to 1440 minutes.');
+      const title = String(call.title || 'Timer').slice(0, 120) || 'Timer';
+      return {
+        scope: null,
+        label: 'start a ' + minutes + ' minute timer',
+        execute: async () => {
+          agenda.change(id, { action: 'add', kind: 'timer', title, duration: Math.round(minutes * 60000) });
+          save();
+        }
+      };
+    }
+    if (call.do === 'skill.run') {
+      const skill = skills.find((s) => s.valid && s.slug === call.slug);
+      if (!skill) return refuse('I couldn’t find that skill.');
+      const cmd = skillCommand(skill, id);
+      return { ...cmd, scope: cmd.scope, label: cmd.label, execute: cmd.execute };
+    }
+    return refuse('That action is not available.');
+  }
+
+  async function runPlan(id, calls) {
+    const steps = [];
+    for (const call of calls.slice(0, 3)) {
+      const resolved = await resolvePlanCall(id, call);
+      if (resolved.refuse) {
+        recordReceipt({ source: 'plan', scope: 'policy', label: String(call.do), ok: false, verified: 'blocked', detail: resolved.why });
+        return { reply: 'Nothing was changed: ' + resolved.why };
+      }
+      steps.push(resolved);
+    }
+    if (!steps.length) return null;
+    let askScope = null;
+    let firstScope = null;
+    for (const s of steps) {
+      if (s.scope == null) continue;
+      let mode;
+      try {
+        mode = ensureAccess(id, s.scope);
+      } catch (e) {
+        recordReceipt({ source: 'plan', scope: s.scope, label: s.label, ok: false, verified: 'blocked', detail: e.message });
+        return { reply: 'Nothing was changed: ' + e.message };
+      }
+      if (mode === 'ask' && !askScope) askScope = s.scope;
+      if (!firstScope) firstScope = s.scope;
+    }
+    return dispatch(id, {
+      scope: askScope || firstScope,
+      forceAsk: !!askScope,
+      noWrap: true,
+      source: 'plan',
+      label: steps.map((s) => s.label).join(', '),
+      phrase: steps.map((s) => s.label).join(' '),
+      execute: () => executeSteps(id, steps, 'plan')
+    });
   }
   async function ask(id, body, linked) {
     const text = body.text?.trim();
@@ -184,6 +555,10 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     if (body.reminderDraft) check(body.solo === solo(id), 'Your chat changed. Ask again in this chat.');
     const plan = agenda.ask(id, simple, body.reminderDraft);
     if (plan) return plan;
+    if (id === 'owner') {
+      const loopReply = loops.answer(simple);
+      if (loopReply) return loopReply;
+    }
     let learned = 0;
     if (id === 'owner' && !linked && !/^(?:please )?remember /i.test(simple)) {
       const direct = learning.answer(simple);
@@ -193,6 +568,12 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       if (direct) return { reply: direct };
     }
     const result = await respond(id, body, text, simple, linked);
+    if (id === 'owner' && !linked) {
+      const candidate = loops.observe(simple, body.voice === true ? 'voice' : 'chat');
+      if (candidate) result.loopCandidate = candidate;
+      const suggestion = loops.detectClose(simple);
+      if (suggestion) result.loopSuggestion = suggestion;
+    }
     if (
       linked &&
       (body.observations?.screen || body.observations?.camera) &&
@@ -270,8 +651,85 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     }
     if (/^what(?:'s| is) my name[?.!]*$/i.test(simple) && db.profile.name)
       return { reply: 'Your name is ' + db.profile.name + '.' };
+    const noteMatch = simple.match(/^(?:note that|make a note(?: that)?|note down|write down)[: ]+(.+)$/i);
+    if (noteMatch) {
+      capture().add({ space: 'shared', kind: 'note', body: noteMatch[1], source: 'voice' });
+      save();
+      return { reply: 'Saved to your inbox.' };
+    }
+    const saveLink = simple.match(/^(?:save|bookmark) (https?:\/\/\S+)$/i);
+    if (saveLink) {
+      try {
+        const page = await fetchLink(saveLink[1]);
+        capture().add({ space: 'shared', kind: 'link', title: page.title, body: page.text, url: page.url, source: 'voice' });
+        save();
+        return { reply: 'Saved: ' + page.title + '.' };
+      } catch (e) {
+        return { reply: e.message || 'I could not save that link.' };
+      }
+    }
+    const searchNotes = simple.match(/^(?:search (?:my )?(?:notes|inbox)(?: for)?|what did i save about)[: ]+(.+)$/i);
+    if (searchNotes) {
+      const hits = capture().search(searchNotes[1], { space: 'shared', limit: 3 });
+      return {
+        reply: hits.length
+          ? hits.map((h) => h.title + (h.snippet ? ': ' + h.snippet.replace(/[\[\]]/g, '') : '')).join('. ').slice(0, 480) + '.'
+          : 'Nothing saved matches that.'
+      };
+    }
+    if (/^(?:what did i copy earlier|clipboard history|what(?:'s| is) on my clipboard)[?.!]*$/i.test(simple)) {
+      const items = clipboard.list().slice(0, 3);
+      return {
+        reply: items.length
+          ? items.map((i) => i.text.slice(0, 120)).join(' · ') + '.'
+          : db.profile.clipboardHistory
+            ? 'No recent copies yet.'
+            : 'Clipboard history is turned off in Settings.'
+      };
+    }
+    if (/^clear clipboard history[?.!]*$/i.test(simple)) {
+      clipboard.clear();
+      return { reply: 'Clipboard history cleared.' };
+    }
+    if (/^(?:where was i|what was i doing earlier|what did i do earlier)[?.!]*$/i.test(simple)) {
+      const now = clock ? +clock() : Date.now();
+      const rows = capture().timelineRecent({ since: now - 2 * 3600000, limit: 5 });
+      return {
+        reply: rows.length
+          ? 'Earlier: ' + rows.slice(0, 3).map((r) => r.text.slice(0, 140)).join(' · ') + '.'
+          : 'No recent screen timeline saved. Turn on Remember screen captions in Settings while sharing your screen.'
+      };
+    }
+    const timelineQuery = simple.match(/^(?:when did i see|search timeline for)[: ]+(.+)$/i);
+    if (timelineQuery) {
+      const rows = capture().timelineSearch(timelineQuery[1], { limit: 5 });
+      return {
+        reply: rows.length
+          ? rows
+              .slice(0, 3)
+              .map((r) => new Date(r.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ' — ' + r.text.slice(0, 120))
+              .join(' · ') + '.'
+          : 'Nothing in the saved screen timeline matches that.'
+      };
+    }
+    const wx = await weather.answer(simple);
+    if (wx) return { reply: wx };
+    const cal = await calendar.answer(simple);
+    if (cal) return { reply: cal };
     const cmd = await route(text, visibleDevices(id), id === 'owner' ? routines : []);
     if (cmd) return dispatch(id, cmd);
+    await skillsReady;
+    const skill = matchSkill(skills, simple);
+    if (skill) return dispatch(id, skillCommand(skill, id));
+    let plannerAttempted = false;
+    if (planner && looksLikeAction(simple)) {
+      const planned = await planner(text, {
+        config: solo(id) ? { ...db.config, session: space(id).session } : db.config,
+        capabilities: plannerCapabilities()
+      });
+      if (planned?.calls?.length) return runPlan(id, planned.calls);
+      plannerAttempted = true;
+    }
     const version = epoch;
     const conversation = space(id);
     const config = solo(id) ? { ...db.config, session: conversation.session } : db.config;
@@ -316,6 +774,7 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
         localFallback: true
       };
     }
+    if (plannerAttempted) reply = claimFilter(reply, []);
     if (version === epoch && !live) {
       const turn = { user: text, reply, at: Date.now() };
       if (learned.length) turn.personal = db.learning.contextId ??= randomUUID();
@@ -333,7 +792,14 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     }
     if (op === 'agenda') {
       check(body.solo === solo(id), 'Your chat changed. Reopen Today.');
-      if (body.action === 'brief') return { reply: agenda.briefing(id) };
+      if (body.action === 'brief') {
+        let text = agenda.briefing(id);
+        if (id === 'owner') {
+          const extra = [calendar.briefLine(), weather.briefLine(), loops.briefLine()].filter(Boolean);
+          if (extra.length) text += ' ' + extra.join(' ');
+        }
+        return { reply: text };
+      }
       agenda.change(id, body);
       return {};
     }
@@ -361,8 +827,13 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     if (op === 'confirm') {
       const task = pending.get(body.ticket);
       check(task && task.id === id && task.expires > Date.now(), 'That request expired. Ask again.');
+      if (typeof body.said === 'string' && task.cmd.phrase && !phraseMatches(body.said, task.cmd.phrase)) {
+        check(false, "That didn't match the request.");
+      }
       pending.delete(body.ticket);
-      return body.allow === true ? dispatch(id, task.cmd, true) : { reply: 'Cancelled.' };
+      return body.allow === true || typeof body.said === 'string'
+        ? dispatch(id, task.cmd, true)
+        : { reply: 'Cancelled.' };
     }
     if (op === 'control') {
       const d = visibleDevices(id).find((d) => d.id === body.id);
@@ -373,7 +844,129 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       memorize(id, body.text);
       return state(id);
     }
+    if (op === 'capture') {
+      const store = capture();
+      const sp = solo(id) ? id : 'shared';
+      if (body.action === 'add') {
+        let { kind = 'note', title, text, url, tags, source = 'ui' } = body;
+        let finalUrl = typeof url === 'string' ? url.trim() : '';
+        let finalTitle = title;
+        if (kind === 'link' || (!text && finalUrl)) {
+          const target = String(finalUrl || text || '').trim();
+          const page = await fetchLink(target).catch((e) => {
+            throw new InputError(e.message || 'Could not fetch that link.');
+          });
+          finalUrl = page.url;
+          finalTitle = title || page.title;
+          text = page.text;
+          kind = 'link';
+        }
+        const item = store.add({ space: sp, kind, title: finalTitle, body: text, url: finalUrl, tags, source });
+        save();
+        return { item, inbox: store.count({ space: sp }) };
+      }
+      if (body.action === 'search')
+        return { items: store.search(body.q, { space: sp, tag: body.tag, limit: body.limit }) };
+      if (body.action === 'list') return { items: store.list({ space: sp, limit: body.limit }) };
+      if (body.action === 'delete') {
+        const r = store.remove(body.id, { space: sp });
+        save();
+        return { removed: r.removed, inbox: store.count({ space: sp }) };
+      }
+      if (body.action === 'export') return { items: store.exportAll({ space: sp }) };
+      throw new InputError('Unknown capture action.');
+    }
     check(id === 'owner', 'Change this on the host PC.');
+    if (op === 'loops') {
+      if (body.action === 'add') loops.add(body.text);
+      else loops.change(body.id, body);
+      save();
+      return state(id);
+    }
+    if (op === 'dictate') {
+      const c = desktopCaps();
+      if (body.action === 'probe')
+        return {
+          canDictate: c.canDictate,
+          canInsert: c.canInsert,
+          injection: c.injection,
+          injectionNote: c.injectionNote,
+          recording: c.recording,
+          clipboard: c.clipboardWrite
+        };
+      check(body.action === 'insert', 'Unknown dictation action.');
+      const text = sanitizeInsert(typeof body.text === 'string' ? body.text : '');
+      check(text && text.length <= 2000, 'Nothing to type.');
+      check(db.permissions.input !== 'off', 'Input control is turned off in Devices.');
+      return dictateInsert(text, { caps: c });
+    }
+    if (op === 'calendar') {
+      if (body.action === 'addFeed') {
+        const feed = await calendar.addFeed({ name: body.name, url: body.url }).catch((e) => {
+          throw new InputError(e.message || 'Could not read that calendar.');
+        });
+        save();
+        return { feed, state: state(id) };
+      }
+      if (body.action === 'removeFeed') {
+        check(typeof body.id === 'string');
+        calendar.removeFeed(body.id);
+        save();
+        return state(id);
+      }
+      if (body.action === 'refresh') return { feeds: await calendar.refresh({ force: true }) };
+      throw new InputError('Unknown calendar action.');
+    }
+    if (op === 'weather') {
+      if (body.action === 'setPlace') {
+        const cfg = await weather.setPlace(body.place).catch((e) => {
+          throw new InputError(e.message || 'Could not find that place.');
+        });
+        await weather.current(true).catch(() => {});
+        save();
+        return { place: cfg, weather: weather.summary() || null };
+      }
+      if (body.action === 'refresh') {
+        const data = await weather.current(true).catch((e) => {
+          throw new InputError(e.message || 'Weather lookup failed.');
+        });
+        save();
+        return { weather: data };
+      }
+      throw new InputError('Unknown weather action.');
+    }
+    if (op === 'skills') return { skills: await reloadSkills(), notes: db.skillNotes };
+    if (op === 'skillReload') return { skills: await reloadSkills() };
+    if (op === 'skillMode') {
+      check(typeof body.slug === 'string', 'Unknown skill.');
+      db.skillPermissions ??= {};
+      if (body.mode === 'ask' || body.mode === 'off') db.skillPermissions[body.slug] = body.mode;
+      else delete db.skillPermissions[body.slug];
+      save();
+      return state(id);
+    }
+    if (op === 'skillRun') {
+      const skill = skills.find((s) => s.valid && s.slug === body.slug);
+      check(skill, 'Unknown or invalid skill.');
+      return dispatch(id, skillCommand(skill, id));
+    }
+    if (op === 'receipts') return { receipts: db.receipts.slice(-50) };
+    if (op === 'clipboard') {
+      if (body.action === 'list' || body.action === 'search')
+        return { items: clipboard.list(body.action === 'search' ? body.q : ''), enabled: db.profile.clipboardHistory === true };
+      if (body.action === 'clear') {
+        clipboard.clear();
+        return { items: [] };
+      }
+      throw new InputError('Unknown clipboard action.');
+    }
+    if (op === 'timeline') {
+      if (body.action === 'recent') return { items: capture().timelineRecent({ since: Number(body.since) || 0, limit: body.limit || 20 }) };
+      if (body.action === 'search') return { items: capture().timelineSearch(body.q, { limit: body.limit || 20 }) };
+      if (body.action === 'clear') return { cleared: capture().timelineClear() };
+      throw new InputError('Unknown timeline action.');
+    }
+    if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
     if (op === 'takeBreak') return breaks.claim(body.id);
     if (op === 'shareScene') {
       check(
@@ -468,13 +1061,24 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
       );
       const enabled = body.breaks ?? db.profile.breaks;
       const gamesOnly = body.gamesOnly ?? db.profile.gamesOnly;
-      check(typeof enabled === 'boolean' && typeof gamesOnly === 'boolean');
+      const pallasReactions = body.pallasReactions ?? db.profile.pallasReactions ?? false;
+      const clipboardHistory = body.clipboardHistory ?? db.profile.clipboardHistory ?? false;
+      const screenTimeline = body.screenTimeline ?? db.profile.screenTimeline ?? false;
+      check(
+        typeof enabled === 'boolean' &&
+          typeof gamesOnly === 'boolean' &&
+          typeof pallasReactions === 'boolean' &&
+          typeof clipboardHistory === 'boolean' &&
+          typeof screenTimeline === 'boolean'
+      );
       const reset =
         enabled !== db.profile.breaks ||
         gamesOnly !== db.profile.gamesOnly ||
         minutes !== db.profile.minutes ||
         games !== db.profile.games;
-      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly };
+      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline };
+      if (clipboardHistory) clipboard.start();
+      else clipboard.stop();
       if (reset) breaks.reset();
     } else if (op === 'model') {
       const next = settings(body, db.config);
@@ -522,6 +1126,13 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     save();
     return state(id);
   }
+  const mcp = createMcp({
+    handle: (op, body) => handle('owner', op, body),
+    weather,
+    calendar,
+    capture,
+    clock: clock ? () => clock() : () => new Date()
+  });
   return {
     handle,
     agenda,
@@ -530,6 +1141,19 @@ export function createHub(directory, phoneUrl = '', { clock, foreground = foregr
     observe: learning.begin,
     endObservation: learning.stop,
     pair,
+    calendar,
+    weather,
+    loops,
+    reactions,
+    capture,
+    clipboard,
+    checkSkillSchedules,
+    mcp,
+    mcpKey,
+    timeline(text, source) {
+      if (db.profile.screenTimeline !== true) return null;
+      return capture().addTimeline({ text, source });
+    },
     authenticate,
     ownerKey,
     enableLan(origin, pin) {

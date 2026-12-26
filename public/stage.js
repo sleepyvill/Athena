@@ -280,6 +280,17 @@ function resume() {
   if (!reduced.matches) blinkTimer = setTimeout(blink, 3400);
   invalidate();
 }
+const reactionPoses = ['alert', 'tilt', 'squint', 'slowBlink', 'amused'];
+let reactionTimer;
+export function react(pose) {
+  if (!reactionPoses.includes(pose)) return;
+  for (const p of reactionPoses) character.classList.remove('react-' + p);
+  void character.offsetWidth;
+  character.classList.add('react-' + pose);
+  clearTimeout(reactionTimer);
+  reactionTimer = setTimeout(() => character.classList.remove('react-' + pose), 2600);
+}
+
 gpu = createWave(wave, fallback);
 if (!gpu && !lines) lines = wave.getContext('2d');
 new ResizeObserver(invalidate).observe(character);
