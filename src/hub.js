@@ -104,6 +104,7 @@ export function createHub(
   db.profile.screenTimeline ??= false;
   db.profile.ambientCapture ??= false;
   db.profile.almanac ??= false;
+  db.profile.briefAt ??= '';
   db.receipts ??= [];
   db.skillNotes ??= {};
   db.skillSchedule ??= {};
@@ -1104,6 +1105,28 @@ export function createHub(
       acorns.bury(buryPhrase[1], { type: 'phrase', phrase: buryPhrase[2] });
       return { reply: 'Buried. Say “' + buryPhrase[2] + '” when it is time.' };
     }
+    const briefSet = simple.match(/^(?:set|schedule|enable) (?:my |the )?(?:morning |daily )?brief (?:at|to|for) (\d{1,2})(?::(\d{2}))?\s*(am|pm)?[.!]*$/i);
+    if (briefSet) {
+      let h = +briefSet[1];
+      const m = briefSet[2] ? +briefSet[2] : 0;
+      const ap = briefSet[3]?.toLowerCase();
+      if (ap) {
+        if (h < 1 || h > 12) return { reply: 'Use a time like 7:30 AM.' };
+        h = (h % 12) + (ap === 'pm' ? 12 : 0);
+      }
+      if (h > 23 || m > 59) return { reply: 'Use a time like 7:30 AM.' };
+      db.profile.briefAt = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+      save();
+      return { reply: 'Morning brief set for ' + db.profile.briefAt + '.' };
+    }
+    if (/^(?:disable|turn off|stop|clear) (?:my |the )?(?:morning |daily )?brief[.!]*$/i.test(simple)) {
+      db.profile.briefAt = '';
+      save();
+      return { reply: 'Morning brief turned off.' };
+    }
+    if (/^(?:when is my|what time is my) (?:morning |daily )?brief[?.!]*$/i.test(simple)) {
+      return { reply: db.profile.briefAt ? 'Your morning brief is at ' + db.profile.briefAt + '.' : 'No morning brief is scheduled.' };
+    }
     if (/^(?:stand ?up|daily standup|what did i miss|catch me up|standup report|give me a standup)[?.!]*$/i.test(simple)) {
       const now = clock ? clock() : new Date();
       const nowMs = +now;
@@ -1226,6 +1249,39 @@ export function createHub(
     }
     return live ? { reply, privateReply: true } : { reply };
   }
+  function briefText(id) {
+    let text = agenda.briefing(id);
+    if (id === 'owner') {
+      const extra = [calendar.briefLine(), weather.briefLine(), loops.briefLine(), feeds.digestLine()].filter(Boolean);
+      const when = clock ? clock() : new Date();
+      const hour = when.getHours();
+      if (hour >= 17 || hour < 5) {
+        const cfg = weather.config();
+        if (Number.isFinite(cfg.lat) && Number.isFinite(cfg.lon)) {
+          const line = skyLine(when, { lat: cfg.lat, lon: cfg.lon, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+          if (line) extra.push('Tonight: ' + line);
+        }
+      }
+      if (extra.length) text += ' ' + extra.join(' ');
+    }
+    return text;
+  }
+  async function checkBrief() {
+    const at = db.profile.briefAt;
+    if (!at) return { fired: false };
+    const date = clock ? clock() : new Date();
+    const hhmm = String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+    if (hhmm !== at) return { fired: false };
+    const key = localDayKey(date);
+    if (db.briefDay === key) return { fired: false };
+    db.briefDay = key;
+    save();
+    const text = briefText('owner');
+    pushNotify({ title: 'Athena · Morning brief', body: text.slice(0, 480), tag: 'reminder', urgency: 2 }).catch(() => {});
+    return { fired: true, text };
+  }
+  const briefTimer = setInterval(() => checkBrief().catch(() => {}), 60000);
+  briefTimer.unref?.();
   async function handle(id, op, body) {
     check(id && (id === 'owner' || db.phones.some((p) => p.id === id)), 'Pair this device first.');
     if (op === 'state') {
@@ -1234,23 +1290,7 @@ export function createHub(
     }
     if (op === 'agenda') {
       check(body.solo === solo(id), 'Your chat changed. Reopen Today.');
-      if (body.action === 'brief') {
-        let text = agenda.briefing(id);
-        if (id === 'owner') {
-          const extra = [calendar.briefLine(), weather.briefLine(), loops.briefLine(), feeds.digestLine()].filter(Boolean);
-          const when = clock ? clock() : new Date();
-          const hour = when.getHours();
-          if (hour >= 17 || hour < 5) {
-            const cfg = weather.config();
-            if (Number.isFinite(cfg.lat) && Number.isFinite(cfg.lon)) {
-              const line = skyLine(when, { lat: cfg.lat, lon: cfg.lon, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-              if (line) extra.push('Tonight: ' + line);
-            }
-          }
-          if (extra.length) text += ' ' + extra.join(' ');
-        }
-        return { reply: text };
-      }
+      if (body.action === 'brief') return { reply: briefText(id) };
       agenda.change(id, body);
       return {};
     }
@@ -1458,8 +1498,7 @@ export function createHub(
       throw new InputError('Unknown docs action.');
     }
     if (op === 'letters') {
-      if (body.action === 'write') return { entry: letters.write({ date: body.date ? new Date(body.date) : undefined, force: body.force === true }) };
-      if (body.action === 'remove') {
+      if (body.action === 'write') return { entry: letters.write({ date: body.date ? new Date(body.date) : undefined, force: body.force === true }) };      if (body.action === 'remove') {
         letters.remove(body.id);
         return state(id);
       }
@@ -1725,6 +1764,8 @@ export function createHub(
       const screenTimeline = body.screenTimeline ?? db.profile.screenTimeline ?? false;
       const ambientCapture = body.ambientCapture ?? db.profile.ambientCapture ?? false;
       const almanacOn = body.almanac ?? db.profile.almanac ?? false;
+      const briefAt = body.briefAt ?? db.profile.briefAt ?? '';
+      check(typeof briefAt === 'string' && /^(?:$|(?:[01]\d|2[0-3]):[0-5]\d)$/.test(briefAt), 'Brief time must be HH:MM or empty.');
       check(
         typeof enabled === 'boolean' &&
           typeof gamesOnly === 'boolean' &&
@@ -1739,7 +1780,7 @@ export function createHub(
         gamesOnly !== db.profile.gamesOnly ||
         minutes !== db.profile.minutes ||
         games !== db.profile.games;
-      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline, ambientCapture, almanac: almanacOn };
+      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline, ambientCapture, almanac: almanacOn, briefAt };
       if (clipboardHistory) clipboard.start();
       else clipboard.stop();
       if (ambientCapture) ambient?.start();
@@ -1832,6 +1873,7 @@ export function createHub(
     pallas,
     almanac,
     letters,
+    checkBrief,
     checkAlmanac,
     configureAmbient,
     stopAmbient() {

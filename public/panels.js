@@ -233,6 +233,7 @@ export function renderPanel(name, s, ui) {
               check('Remember screen captions while sharing (local timeline)', 'screenTimeline', p.screenTimeline === true) +
               check('Ambient capture: keyframe + OCR while desktop sharing is on', 'ambientCapture', p.ambientCapture === true) +
               check('House Almanac (Home Assistant state notes every 2 minutes)', 'almanac', p.almanac === true) +
+              field('Morning brief time (HH:MM, empty = off)', 'briefAt', p.briefAt || '', 'text', 'maxlength="5" placeholder="07:30"') +
               '<details><summary>Recognize additional games</summary>' +
               field(
                 'Game or process names, separated by commas',
@@ -382,6 +383,7 @@ export function renderPanel(name, s, ui) {
         screenTimeline: $('#screenTimeline')?.checked,
         ambientCapture: $('#ambientCapture')?.checked,
         almanac: $('#almanac')?.checked,
+        briefAt: $('#f-briefAt')?.value?.trim() || '',
         voice: +values.voice,
         speed: +values.speed,
         minutes: +values.minutes

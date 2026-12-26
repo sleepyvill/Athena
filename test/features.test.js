@@ -862,3 +862,24 @@ test('MCP server exposes journal, memory search, standup, acorns, letters and wa
   const letter = await call('athena_letter_latest');
   assert.match(letter.content[0].text, /letter|No letter/i);
 });
+
+test('scheduled morning brief: set by voice, fires once at the minute, disable', async (t) => {
+  const dir = temp(t);
+  const when = new Date(2026, 11, 28, 7, 30);
+  const hub = createHub(dir, '', { clock: () => when });
+  await hub.handle('owner', 'agenda', { action: 'add', kind: 'task', title: 'Check brief', solo: false });
+  const set = await hub.handle('owner', 'ask', { text: 'set morning brief to 7:30 am' });
+  assert.match(set.reply, /Morning brief set for 07:30/);
+  assert.equal((await hub.handle('owner', 'state', {})).profile.briefAt, '07:30');
+  const fired = await hub.checkBrief();
+  assert.equal(fired.fired, true);
+  assert.match(fired.text, /Next on your list: Check brief/);
+  assert.equal((await hub.checkBrief()).fired, false, 'once per day');
+  const off = await hub.handle('owner', 'ask', { text: 'disable morning brief' });
+  assert.match(off.reply, /turned off/);
+  assert.equal((await hub.handle('owner', 'state', {})).profile.briefAt, '');
+  await assert.rejects(
+    () => hub.handle('owner', 'profile', { name: '', voice: 3, speed: 1, minutes: 60, games: '', breaks: true, gamesOnly: false, briefAt: '25:99' }),
+    /Brief time/
+  );
+});
