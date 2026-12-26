@@ -133,4 +133,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #24 shipped; added #26 PWA Web Share Target idea; strong queued count stays 5 (#21,#22,#23,#25,#26).
 - Verdict: SHIPPED. Next: Cycle 16 — #21 opt-in vault auto-mirror or #25 device groups.
 
-## Cycle 16 — pending
+## Cycle 16 — device groups (#25)
+
+- 06:16–06:19:10+08:00:
+  - Debate #25: Builder — one command for several lights/switches with atomic permissions; Skeptic — group/device name conflicts, mixed permission modes, phone visibility; Judge — SHIP: group name must not equal a device, per-member ensureAccess first (any `off` → “Nothing was changed” before ticket), any `ask` → one ticket labelled with group + device count, per-device receipts under `group:<name>`, phones see only shared members, max 20 groups / 10 members.
+  - SHIPPED `2ec2be1`: `src/groups.js` `createGroups`/`normalizeGroup`; hub `groupCommand` + `addGroupFrom`; voice “create group office with desk lamp and floor lamp”, “turn off office”, “dim desk lights to 40 percent”, “remove group office”, “device groups”; op `groups add/remove/list`; `state.groups`; Settings → Device groups list/add/remove UI. Tests: `test/groups.test.js` module + hub voice create/atomic ticket/HA mock execution/per-device blocked group/brightness ticket. **238/238 tests**, browser suite, UI smoke pass. Queue #25 shipped; added #27 flexible snooze parsing → strong queued count 5 (#21,#22,#23,#26,#27).
+  - Live host restarted with fresh background process (`/` 200, live-check clean with `.local/owner.key`).
+- Verdict: SHIPPED. Next: Cycle 17 — #21 vault auto-mirror or #27 flexible snooze.
+
+## Cycle 17 — pending
