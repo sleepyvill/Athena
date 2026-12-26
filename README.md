@@ -275,3 +275,9 @@ The mobile test uses OpenSSL, FFmpeg and Python 3. It decodes a generated QR, te
 The wake test uses a synthetic microphone, local keyword recognition and local speech models. It checks both wake styles, a delayed voice response and microphone release. For Firefox coverage, run `npx playwright install firefox` and `TEST_BROWSER=firefox npm run test:browser`. Use the same environment variable for the wake test. The Linux desktop test `python3 test/desktop_fixture.py` uses GTK Broadway, a private D-Bus session, simulated permission responses and GStreamer test video. It requires `broadwayd`, `dbus-run-session` and `videotestsrc`.
 
 Run `TEST_AUDIO=yes npm run test:browser` on Linux after the voice test to include a synthesized microphone fixture, speech playback, local chat, a simulated camera and a canvas screen fixture. Browser tests use a temporary profile. Service tests use local HTTP, HTTPS and MQTT fixtures. The Linux serial test uses a Python 3 virtual terminal. The HTTPS fixture needs OpenSSL. Real device compatibility and provider availability depend on your setup.
+
+## License
+
+Copyright (c) 2026 Vi (sleepyvill). All rights reserved.
+
+No permission is granted to copy, modify, distribute, host, run, or otherwise use this repository or its assets—for commercial or non-commercial purposes—without prior express written permission. Scraping, text and data mining (TDM), indexing, RAG/dataset inclusion, and AI/ML training, fine-tuning, evaluation, or automated reproduction are strictly prohibited. See [LICENSE](LICENSE) for full terms.

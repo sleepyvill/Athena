@@ -4,6 +4,7 @@
   "description": "Private voice assistant for your desktop and connected devices",
   "type": "module",
   "private": true,
+  "license": "UNLICENSED",
   "engines": {
     "node": ">=22.14.0"
   },

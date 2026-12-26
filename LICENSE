@@ -1,0 +1,91 @@
+PROPRIETARY LICENSE — ALL RIGHTS RESERVED
+
+Copyright (c) 2026 Vi (sleepyvill). All rights reserved.
+
+Repository: https://github.com/sleepyvill/Athena
+
+1. NO LICENSE OR PERMISSION GRANTED
+
+This repository and all of its contents—including, without limitation, source
+code, scripts, configuration files, documentation, prompts, schemas, models,
+application builds, artwork, images (including character and branding assets),
+icons, audio samples, and design elements (collectively, the "Work")—are the
+exclusive proprietary property of the copyright owner.
+
+No license, right, or permission is granted to any person or entity, whether
+expressly, by implication, by estoppel, or otherwise, to:
+
+  - copy, download, clone, fork, mirror, cache, archive, or store;
+  - use, run, execute, deploy, host, or access for any purpose;
+  - modify, adapt, translate, reverse engineer, decompile, or create
+    derivative works of;
+  - merge, publish, distribute, redistribute, transmit, perform, display,
+    sublicense, rent, lease, lend, sell, or commercially exploit; or
+  - incorporate into any other project, product, service, or codebase
+
+any portion of the Work, for commercial or non-commercial purposes, without
+the prior express written permission of the copyright owner.
+
+All rights not expressly granted in writing by the copyright owner are
+reserved.
+
+2. STRICT PROHIBITION ON AI, MACHINE LEARNING, AND AUTOMATED USE
+
+Without the prior express written permission of the copyright owner, no person,
+organization, bot, crawler, scraper, automated agent, or service may use any
+portion of the Work (or any output derived from it) to:
+
+  - scrape, crawl, spider, bulk-download, index, ingest, or systematically
+    collect any part of the Work;
+  - train, pre-train, fine-tune, align, perform reinforcement learning on,
+    distill, benchmark, test, evaluate, or validate any artificial
+    intelligence, machine learning, neural network, large language, voice,
+    audio, image, vision, multimodal, or foundation model or system;
+  - include the Work in any training corpus, dataset, archive, embedding
+    index, vector database, knowledge base, retrieval-augmented generation
+    (RAG) store, prompt library, fine-tuning set, or AI memory/cache; or
+  - generate, synthesize, reproduce, imitate, paraphrase, summarize, or
+    distribute code, assets, styles, or derivative content based on the Work
+    through any automated or AI-assisted tool or service.
+
+3. RESERVATION OF RIGHTS AGAINST TEXT AND DATA MINING (TDM)
+
+The copyright owner expressly reserves all rights in the Work with respect to
+text and data mining (TDM), automated analysis, and computational extraction,
+including pursuant to Article 4(3) of Directive (EU) 2019/790 (the Digital
+Single Market Directive) and any equivalent statutory exception or opt-out
+mechanism in any jurisdiction worldwide. No authorization is granted for TDM,
+whether commercial or non-commercial, including for scientific or research
+purposes, except where expressly prohibited from being restricted by
+mandatory law.
+
+4. THIRD-PARTY COMPONENTS
+
+Third-party libraries, packages, fonts, and dependencies referenced or loaded
+by the Work (for example, packages declared in package.json) are not claimed
+as the Work and remain the property of their respective copyright holders
+under their own applicable licenses.
+
+5. PERMISSION REQUESTS
+
+To request written permission for any use of the Work, contact the copyright
+owner through the repository owner profile at https://github.com/sleepyvill.
+Silence or failure to respond does not constitute permission.
+
+6. NO WARRANTY; NO LIABILITY
+
+WHERE ANY LIMITED ACCESS OR USE IS EXPRESSLY AUTHORIZED IN WRITING, THE WORK
+IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT
+OWNER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM, OUT
+OF, OR IN CONNECTION WITH THE WORK.
+
+7. TERMINATION AND ENFORCEMENT
+
+Any unauthorized access, copying, distribution, AI/ML use, or other violation
+of this notice terminates any permission that might otherwise exist, without
+prejudice to the copyright owner's right to seek injunctive relief, takedown
+notices (including under the DMCA or equivalent laws), damages, and all other
+remedies available at law or in equity. Failure to enforce any provision is
+not a waiver of that provision or any other right.
