@@ -69,4 +69,14 @@ Base: 3e3329c (v1.8.0)
   - Live restart of `127.0.0.1:47831` (fresh process, log redirected, key never printed): `/` 200, assets 200; `.local/live-check.mjs` with real `.local/owner.key` reached `#status.on`, Settings sections all present, 0 pageerrors, 0 bad responses.
 - Verdict: SHIPPED `afb6900`. Queue still has 5 strong queued (#13,#14,#17,#18,#19). Next: Cycle 9 — #13 Inbox timeline search UI (UX) or #17 speech dictionary aliases.
 
-## Cycle 9 — pending
+## Cycle 9 — Inbox timeline search UI (#13)
+
+- 05:55–05:56:20+08:00:
+  - Debate #13: Builder — timeline stored but only voice/API reachable; Skeptic — low frequency but compact; Judge — SHIP.
+  - SHIPPED `8d3e697`: `public/inbox.js` Screen timeline controls: debounced search input (220ms) calling `timeline search`, range select 2h/24h/7d for recent, 20-row list with date+time, distinct empty states for query vs range, Clear reuses active filter; `.timelineControls` CSS. Backend op search verified with case-insensitive query, empty result, recent window, bad action rejection in `test/features.test.js`.
+  - Playwright `.local/timeline-ui.mjs`: timeline-recent true, search hit true, search empty true, range 24h true, clear true, 0 pageerrors, 0 bad responses.
+- QA: **226/226 tests**, browser suite, UI smoke pass. Live server serves updated `inbox.js` (asset index rescan).
+- Queue strong count dropped to 4 (#14,#17,#18,#19) → Cycle 10 must refill with fresh ideation.
+- Verdict: SHIPPED. Next: Cycle 10 — ideation refill + debate, then #17 speech dictionary aliases or #14 hub extraction.
+
+## Cycle 10 — pending
