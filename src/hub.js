@@ -23,6 +23,13 @@ import { looksLikeAction, planAction } from './planner.js';
 import { dictationCapabilities, insertText, sanitizeInsert } from './dictate.js';
 import { createClipboard } from './clipboard.js';
 import { createMcp } from './mcp.js';
+import { createSpeakers } from './speaker.js';
+import { createFeeds } from './feeds.js';
+import { createPush } from './push.js';
+import { createJournal } from './journal.js';
+import { createDreams } from './dream.js';
+import { createAmbient } from './ambient.js';
+import { createMcpClient } from './mcpclient.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -84,6 +91,7 @@ export function createHub(
   db.profile.pallasReactions ??= false;
   db.profile.clipboardHistory ??= false;
   db.profile.screenTimeline ??= false;
+  db.profile.ambientCapture ??= false;
   db.receipts ??= [];
   db.skillNotes ??= {};
   db.skillSchedule ??= {};
@@ -91,6 +99,35 @@ export function createHub(
   if (!existsSync(mcpFile)) writeFileSync(mcpFile, token(), { flag: 'wx', mode: 0o600 });
   const mcpKey = readFileSync(mcpFile, 'utf8').trim();
   const loops = createLoops(db, save, clock);
+  const speakers = createSpeakers({ db, save, clock });
+  const push = createPush({ db, save, dir: directory, clock: clock ? () => clock() : () => new Date() });
+  const mcpClient = createMcpClient({ file: join(directory, 'mcp-client.json'), clock: clock ? () => clock() : () => new Date() });
+  const journal = createJournal(join(directory, 'athena.db'), { clock: clock ? () => clock() : () => new Date() });
+  const dreams = createDreams({ db, save, clock });
+  let ambient;
+  function configureAmbient({ snapshot, describe, ocr } = {}) {
+    ambient = createAmbient({
+      dir: directory,
+      snapshot,
+      describe,
+      ocr,
+      profile: () => db.profile,
+      clock: clock ? () => clock() : () => new Date(),
+      onText: (text) => {
+        capture().addTimeline({ text, source: 'ambient' });
+      }
+    });
+    if (db.profile.ambientCapture) ambient.start();
+    return ambient;
+  }
+  const feeds = createFeeds({ dir: directory, clock: clock ? () => clock() : () => new Date() });
+  let feedsTimer;
+  function startFeeds() {
+    if (feedsTimer) return;
+    feedsTimer = setInterval(() => feeds.refresh().catch(() => {}), 30 * 60000);
+    feedsTimer.unref?.();
+  }
+  if (feeds.items().length) startFeeds();
   const weather = createWeather({ dir: directory, clock: clock ? () => clock() : () => new Date() });
   const calendar = createCalendar({ dir: directory, clock: clock ? () => clock() : () => new Date() });
   if (calendar.summary().length) calendar.start();
@@ -161,6 +198,23 @@ export function createHub(
     return fired;
   }
   if (db.profile.clipboardHistory) clipboard.start();
+  let dreamTimer;
+  function checkDreams() {
+    const date = clock ? clock() : new Date();
+    if (!dreams.shouldWrite(date, 22)) return false;
+    return dreams.write({ date })
+      .then((entry) => {
+        if (entry) save();
+        return Boolean(entry);
+      })
+      .catch(() => false);
+  }
+  dreamTimer = setInterval(() => checkDreams().then((wrote) => wrote && push.notify({
+    title: 'Athena · Notebook',
+    body: 'A new page is waiting in Today.',
+    tag: 'dream'
+  }).catch(() => {})), 5 * 60000);
+  dreamTimer.unref?.();
   const breaks = createBreaks({
     profile: () => db.profile,
     foreground,
@@ -207,6 +261,7 @@ export function createHub(
       memories: space(id).memories,
       config: { provider, model, cloud: Boolean(providers[provider].env) },
       engines: { ...available(), parakeet: hasParakeet(), vision: hasVision(), wake: hasWake() },
+      pushKey: push.vapidPublicKey(),
       devices: visibleDevices(id).map(({ id, type, name, mode, shared }) => ({
         id,
         type,
@@ -247,6 +302,17 @@ export function createHub(
             })),
             clipboardCount: db.clipboard?.items?.length || 0,
             screenTimeline: db.profile.screenTimeline === true,
+            speakers: speakers.list(),
+            speakerThreshold: db.speakers?.threshold ?? 0.86,
+            feeds: feeds.items({ limit: 8 }),
+            feedList: feeds.listFeeds(),
+            feedCount: feeds.items({ limit: 60 }).length,
+            pushes: push.list(),
+            journal: journal.view(),
+            dream: dreams.latest(),
+            dreamCount: dreams.list({ limit: 60 }).length,
+            ambient: ambient?.status() || { running: false, count: 0 },
+            mcpServers: mcpClient.listServers(),
             dictation: (() => {
               const c = desktopCaps();
               return {
@@ -712,6 +778,55 @@ export function createHub(
           : 'Nothing in the saved screen timeline matches that.'
       };
     }
+    if (/^(?:what did you notice yesterday|read (?:me )?your (?:dream|notebook)|what(?:'s| is) in your notebook)[?.!]*$/i.test(simple)) {
+      const latest = dreams.latest();
+      return { reply: latest ? latest.text : 'No notebook entries yet. They are written in the evening after a day with activity.' };
+    }
+    if (/^(?:how was my week|weekly review|week summary)[?.!]*$/i.test(simple)) {
+      const sum = journal.weeklySummary();
+      const parts = [];
+      if (sum.moodAvg !== null) parts.push('Mood averaged ' + sum.moodAvg + '/5');
+      if (sum.energyAvg !== null) parts.push('energy ' + sum.energyAvg + '/5');
+      parts.push(sum.daysJournaled + ' journal days');
+      const habits = sum.habits.filter((h) => h.count > 0).map((h) => h.name + ' ' + h.count + '/' + h.target);
+      if (habits.length) parts.push('habits: ' + habits.join(', '));
+      const review = journal.getReview(sum.weekStart);
+      return { reply: parts.join('; ') + '.' + (review ? ' ' + review.body.slice(0, 240) : '') };
+    }
+    if (/^(?:how are my habits|habit streaks?|how am i doing today)[?.!]*$/.test(simple)) {
+      const view = journal.today();
+      const habits = view.habits.map((h) => h.name + (h.done ? ' done' : ' not yet'));
+      const bits = [];
+      if (view.mood) bits.push('mood ' + view.mood + '/5');
+      if (habits.length) bits.push(habits.join(', '));
+      return { reply: bits.length ? bits.join('; ') + '.' : 'No check-in or habits logged yet today.' };
+    }
+    const feedAdd = simple.match(/^(?:add|follow) (?:the )?(?:feed|rss) (https?:\/\/\S+)$/i);
+    if (feedAdd) {
+      try {
+        const added = await feeds.addFeed({ url: feedAdd[1] });
+        startFeeds();
+        save();
+        return { reply: 'Following ' + added.name + ' (' + added.count + ' items).' };
+      } catch (e) {
+        return { reply: e.message || 'I could not read that feed.' };
+      }
+    }
+    if (/^(?:what(?:'s| is) new|any news|feed digest|what(?:'s| is) in my feeds)[?.!]*$/i.test(simple)) {
+      const list = feeds.items({ limit: 4 });
+      return {
+        reply: list.length
+          ? list.map((i) => i.title + (i.feed ? ' — ' + i.feed : '')).join(' · ').slice(0, 480) + '.'
+          : 'No feeds yet. Add one in Settings → Feeds or say “add feed https://…”.'
+      };
+    }
+    const feedSearch = simple.match(/^(?:search feeds for|what did i read about|any feed about)[: ]+(.+)$/i);
+    if (feedSearch) {
+      const hits = feeds.search(feedSearch[1], { limit: 3 });
+      return {
+        reply: hits.length ? hits.map((h) => h.title + ' — ' + h.feed).join(' · ').slice(0, 480) + '.' : 'Nothing in your feeds matches that.'
+      };
+    }
     const wx = await weather.answer(simple);
     if (wx) return { reply: wx };
     const cal = await calendar.answer(simple);
@@ -734,7 +849,11 @@ export function createHub(
     const conversation = space(id);
     const config = solo(id) ? { ...db.config, session: conversation.session } : db.config;
     const learned = id === 'owner' && !linked ? learning.context() : [];
-    const context = { memories: [...space(id).memories, ...learned], name: db.profile.name };
+    const context = {
+      memories: [...space(id).memories, ...learned],
+      name: db.profile.name,
+      speaker: body.speaker?.name && !linked ? String(body.speaker.name).slice(0, 40) : ''
+    };
     const history = conversation.history.filter(
       (t) => !t.personal || (id === 'owner' && learned.length && t.personal === db.learning.contextId)
     );
@@ -795,7 +914,7 @@ export function createHub(
       if (body.action === 'brief') {
         let text = agenda.briefing(id);
         if (id === 'owner') {
-          const extra = [calendar.briefLine(), weather.briefLine(), loops.briefLine()].filter(Boolean);
+          const extra = [calendar.briefLine(), weather.briefLine(), loops.briefLine(), feeds.digestLine()].filter(Boolean);
           if (extra.length) text += ' ' + extra.join(' ');
         }
         return { reply: text };
@@ -843,6 +962,34 @@ export function createHub(
     if (op === 'remember') {
       memorize(id, body.text);
       return state(id);
+    }
+    if (op === 'push') {
+      if (body.action === 'subscribe') {
+        const sub = push.subscribe({
+          endpoint: body.endpoint,
+          p256dh: body.p256dh,
+          auth: body.auth,
+          label: body.label || 'Device'
+        });
+        save();
+        return { subscription: sub };
+      }
+      if (body.action === 'unsubscribe') {
+        check(typeof body.endpoint === 'string');
+        const removed = (db.pushSubscriptions || []).filter((s) => s.endpoint === body.endpoint);
+        db.pushSubscriptions = (db.pushSubscriptions || []).filter((s) => s.endpoint !== body.endpoint);
+        if (removed.length) save();
+        return { removed: removed.length };
+      }
+      check(id === 'owner', 'Notifications are managed on the host PC.');
+      if (body.action === 'list') return { subscriptions: push.list() };
+      if (body.action === 'remove') {
+        push.remove(body.id);
+        save();
+        return state(id);
+      }
+      if (body.action === 'test') return push.test();
+      throw new InputError('Unknown push action.');
     }
     if (op === 'capture') {
       const store = capture();
@@ -967,6 +1114,117 @@ export function createHub(
       throw new InputError('Unknown timeline action.');
     }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
+    if (op === 'mcpClient') {
+      if (body.action === 'add') return { server: mcpClient.addServer({ name: body.name, url: body.url, token: body.token }), state: state(id) };
+      if (body.action === 'remove') {
+        mcpClient.removeServer(body.id);
+        return state(id);
+      }
+      if (body.action === 'enable') return { server: mcpClient.setEnabled(body.id, body.enabled === true), state: state(id) };
+      if (body.action === 'list') return { servers: mcpClient.listServers() };
+      if (body.action === 'tools') return { tools: await mcpClient.tools(body.serverId) };
+      if (body.action === 'search') return { tools: await mcpClient.searchTools(String(body.q || '')) };
+      if (body.action === 'call') return await mcpClient.call(body.serverId, body.tool, body.args || {});
+      throw new InputError('Unknown MCP client action.');
+    }
+    if (op === 'ambient') {
+      if (body.action === 'list') return { items: ambient?.list({ limit: body.limit || 20 }) || [], status: ambient?.status() || { running: false, count: 0 } };
+      if (body.action === 'search') return { items: ambient?.search(body.q, { limit: body.limit || 20 }) || [] };
+      if (body.action === 'clear') {
+        const before = ambient?.status().count || 0;
+        ambient?.clear();
+        return { cleared: before, status: ambient?.status() || { running: false, count: 0 } };
+      }
+      if (body.action === 'tick') return { entry: await ambient?.tick() };
+      return { status: ambient?.status() || { running: false, count: 0 } };
+    }
+    if (op === 'journal') {
+      if (body.action === 'mood') return journal.setMood(Number(body.score));
+      if (body.action === 'energy') return journal.setEnergy(Number(body.score));
+      if (body.action === 'note') return journal.setNote(String(body.text || ''));
+      if (body.action === 'habitAdd')
+        return {
+          habit: journal.addHabit({
+            name: body.name,
+            question: body.question,
+            kind: body.kind,
+            target: body.target,
+            unit: body.unit,
+            freq_num: body.freq_num,
+            freq_den: body.freq_den,
+            reminder: body.reminder || null
+          })
+        };
+      if (body.action === 'habitArchive') {
+        journal.archiveHabit(body.id);
+        return journal.view();
+      }
+      if (body.action === 'habitToggle') {
+        check(typeof body.habitId === 'string');
+        journal.setHabit(body.habitId, { value: body.value });
+        return journal.view();
+      }
+      if (body.action === 'today' || body.action === 'view') return journal.view();
+      if (body.action === 'weekly') return journal.weeklySummary(body.asOf ? new Date(body.asOf) : undefined);
+      if (body.action === 'saveReview') {
+        check(typeof body.body === 'string' && body.body.length <= 2000, 'Review must be under 2,000 characters.');
+        journal.saveReview(String(body.week || journal.weeklySummary().weekStart), body.body);
+        return { saved: true };
+      }
+      if (body.action === 'erase') {
+        check(body.confirm === 'erase', 'Confirm journal erase.');
+        journal.eraseAll();
+        return journal.view();
+      }
+      throw new InputError('Unknown journal action.');
+    }
+    if (op === 'dreams') {
+      if (body.action === 'write') return { entry: await dreams.write({ date: body.date ? new Date(body.date) : undefined, force: body.force === true }) };
+      if (body.action === 'offRecord') {
+        dreams.offRecord(body.date ? new Date(body.date) : undefined);
+        save();
+        return state(id);
+      }
+      if (body.action === 'remove') {
+        dreams.remove(body.id);
+        save();
+        return state(id);
+      }
+      if (body.action === 'list') return { entries: dreams.list({ limit: body.limit || 14 }) };
+      return { entry: dreams.latest(), entries: dreams.list({ limit: 14 }) };
+    }
+    if (op === 'feeds') {
+      if (body.action === 'list') return { feeds: feeds.items({ limit: 30 }) };
+      if (body.action === 'add') {
+        const added = await feeds.addFeed({ url: body.url, name: body.name }).catch((e) => {
+          throw new InputError(e.message || 'Could not read that feed.');
+        });
+        startFeeds();
+        save();
+        return { feed: added, state: state(id) };
+      }
+      if (body.action === 'remove') {
+        feeds.removeFeed(body.id);
+        return state(id);
+      }
+      if (body.action === 'refresh') return { feeds: await feeds.refresh({ force: true }) };
+      if (body.action === 'search') return { items: feeds.search(body.q, { limit: 20 }) };
+      throw new InputError('Unknown feeds action.');
+    }
+    if (op === 'speakers') {
+      if (body.action === 'remove') {
+        check(typeof body.id === 'string');
+        speakers.remove(body.id);
+        save();
+        return state(id);
+      }
+      if (body.action === 'threshold') {
+        speakers.setThreshold(Number(body.value));
+        save();
+        return { threshold: db.speakers.threshold };
+      }
+      return { speakers: speakers.list(), threshold: db.speakers?.threshold ?? 0.86 };
+    }
     if (op === 'takeBreak') return breaks.claim(body.id);
     if (op === 'shareScene') {
       check(
@@ -1064,21 +1322,25 @@ export function createHub(
       const pallasReactions = body.pallasReactions ?? db.profile.pallasReactions ?? false;
       const clipboardHistory = body.clipboardHistory ?? db.profile.clipboardHistory ?? false;
       const screenTimeline = body.screenTimeline ?? db.profile.screenTimeline ?? false;
+      const ambientCapture = body.ambientCapture ?? db.profile.ambientCapture ?? false;
       check(
         typeof enabled === 'boolean' &&
           typeof gamesOnly === 'boolean' &&
           typeof pallasReactions === 'boolean' &&
           typeof clipboardHistory === 'boolean' &&
-          typeof screenTimeline === 'boolean'
+          typeof screenTimeline === 'boolean' &&
+          typeof ambientCapture === 'boolean'
       );
       const reset =
         enabled !== db.profile.breaks ||
         gamesOnly !== db.profile.gamesOnly ||
         minutes !== db.profile.minutes ||
         games !== db.profile.games;
-      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline };
+      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline, ambientCapture };
       if (clipboardHistory) clipboard.start();
       else clipboard.stop();
+      if (ambientCapture) ambient?.start();
+      else ambient?.stop();
       if (reset) breaks.reset();
     } else if (op === 'model') {
       const next = settings(body, db.config);
@@ -1147,8 +1409,22 @@ export function createHub(
     reactions,
     capture,
     clipboard,
+    speakers,
+    feeds,
+    push,
+    journal,
+    dreams,
+    configureAmbient,
+    stopAmbient() {
+      ambient?.stop();
+    },
+    checkDreams,
+    pushNotify(payload) {
+      return push.notify(payload).catch(() => ({ sent: 0, pruned: 0, failed: 0, ntfy: false }));
+    },
     checkSkillSchedules,
     mcp,
+    mcpClient,
     mcpKey,
     timeline(text, source) {
       if (db.profile.screenTimeline !== true) return null;

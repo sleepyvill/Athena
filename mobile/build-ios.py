@@ -57,8 +57,8 @@ with tempfile.TemporaryDirectory(dir='.local') as temp:
              '-frames:v','1', app / f'Icon60@{scale}x.png'])
     info = dict(CFBundleDisplayName='Athena',CFBundleName='Athena',CFBundleExecutable='Athena',
                 CFBundleIdentifier='app.athenavoice.companion',CFBundleDevelopmentRegion='en',
-                CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='APPL', CFBundleVersion='5',
-                CFBundleShortVersionString='1.4', LSRequiresIPhoneOS=True, MinimumOSVersion='15.0',
+                CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='APPL', CFBundleVersion='6',
+                CFBundleShortVersionString='1.5', LSRequiresIPhoneOS=True, MinimumOSVersion='15.0',
                 CFBundleURLTypes=[{'CFBundleURLName':'app.athenavoice.companion','CFBundleURLSchemes':['athena']}],
                 UIDeviceFamily=[1], UIRequiredDeviceCapabilities=['arm64'], UILaunchScreen={},
                 CFBundleSupportedPlatforms=['iPhoneOS'], UIUserInterfaceStyle='Dark',

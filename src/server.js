@@ -165,10 +165,12 @@ export function handler(
         if (!assets.has(path)) return send({}, 404);
         return serveAsset(req, res, assets.get(path), send);
       }
+      const originHeader = req.headers.origin || '';
+      const extensionOrigin = /^(?:chrome-extension|moz-extension):\/\/[a-z0-9-]+$/i.test(originHeader);
       if (
         req.method !== 'POST' ||
         !path.startsWith('/api/') ||
-        req.headers.origin !== address ||
+        (req.headers.origin !== address && !extensionOrigin) ||
         req.headers['x-athena'] !== '1'
       )
         return send({}, 403);
@@ -209,9 +211,11 @@ export function handler(
               ? 420000
               : op === 'capture'
                 ? 120000
-                : 16384;
+                : op === 'speaker'
+                  ? 480000
+                  : 16384;
       const raw = await readBody(req, limit);
-      const body = ['listen', 'vision', 'wake'].includes(op) ? {} : JSON.parse(raw);
+      const body = ['listen', 'vision', 'wake', 'speaker'].includes(op) ? {} : JSON.parse(raw);
       check(body && typeof body === 'object' && !Array.isArray(body));
       if (op === 'events') {
         const abort = new AbortController();
@@ -254,6 +258,15 @@ export function handler(
         return send({ error: 'Athena is busy. Try again in a moment.' }, 429);
       jobs++;
       try {
+        if (op === 'speaker') {
+          check(id === 'owner' && !remote, 'Voiceprints are managed on the host PC.');
+          check(raw.length >= 12800 && raw.length % 2 === 0, 'Record at least a second of speech.');
+          const pcm = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+          const action = url.searchParams.get('action') || 'list';
+          if (action === 'enroll') return send(hub.speakers.enroll(url.searchParams.get('name') || '', pcm));
+          if (action === 'identify') return send({ speaker: hub.speakers.identify(pcm) });
+          return send(await hub.handle('owner', 'speakers', {}));
+        }
         if (op === 'listen' || op === 'wake') {
           check(raw.length >= 4000 && raw.length % 2 === 0, 'I didn’t catch that. Try again.');
           const pcm = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
@@ -265,7 +278,11 @@ export function handler(
           const text = url.searchParams.has('activation')
             ? await recognizeActivation(pcm, transcribe)
             : await transcribe(pcm);
-          return send({ text });
+          const speaker =
+            !url.searchParams.has('activation') && id === 'owner' && !remote
+              ? hub.speakers.identify(pcm)
+              : null;
+          return send(speaker ? { text, speaker } : { text });
         }
         if (op === 'speak') {
           check(
@@ -360,10 +377,19 @@ async function main() {
   const desktopCapture = supportsDesktopCapture()
     ? createAlways({ observe: hub.observe, endObservation: hub.endObservation })
     : undefined;
+  hub.configureAmbient({
+    snapshot: async () => {
+      const status = desktopCapture?.status();
+      if (!status?.running || status.sources?.screen !== 'on') throw new Error('inactive');
+      return desktopCapture.snapshot();
+    },
+    describe
+  });
   const quit = () => {
     hub.agenda.stop();
     hub.breaks.stop();
     hub.calendar.stop();
+    hub.stopAmbient?.();
     desktopCapture?.stop(true);
     closeVoice();
     stopVision();
@@ -388,8 +414,22 @@ async function main() {
   if (desktop.listening) {
     await lan?.restore().catch(() => console.warn('Local phone access unavailable.'));
     desktopCapture?.start(true);
-    hub.breaks.start(notifyBreak);
-    hub.agenda.start(() => notifyBreak('agenda'));
+    hub.breaks.start((kind) => {
+      notifyBreak(kind);
+      hub.pushNotify({
+        title: kind === 'agenda' ? 'Athena · Today' : 'Athena · Break time',
+        body: kind === 'agenda' ? 'An item is due. Open Today in Athena.' : 'Time to stretch and rest your eyes.',
+        tag: kind === 'agenda' ? 'agenda' : 'break'
+      });
+    });
+    hub.agenda.start(() => {
+      notifyBreak('agenda');
+      hub.pushNotify({
+        title: 'Athena · Today',
+        body: 'An item is due. Open Today in Athena.',
+        tag: 'agenda'
+      });
+    });
   }
   const link = url + '/#' + hub.ownerKey;
   if (desktop.listening && phone) {

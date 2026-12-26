@@ -50,11 +50,12 @@ export function recall(memories, text) {
 export function converse(
   text,
   history = [],
-  { config = { provider: 'local' }, memories = [], name = '', scene = '' } = {}
+  { config = { provider: 'local' }, memories = [], name = '', scene = '', speaker = '' } = {}
 ) {
   const context = [
     new Date().toLocaleString('en-US'),
     name ? 'User name: ' + name : '',
+    speaker ? 'Speaker: ' + speaker : '',
     ...recall(memories, text),
     scene
   ].filter(Boolean);

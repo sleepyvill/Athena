@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Athena</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0a0919;
+        --line: rgba(196, 181, 253, 0.18);
+        --text: #f4f1ff;
+        --muted: #a8a1c7;
+        --accent: #bfa4ff;
+        --aqua: #7fe3e1;
+        --ok: #86efac;
+        --error: #fca5a5;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        width: 360px;
+        margin: 0;
+        color: var(--text);
+        font:
+          14px/1.5 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+        background:
+          radial-gradient(360px 220px at 0% 0%, rgba(124, 92, 255, 0.3), transparent 70%),
+          radial-gradient(300px 200px at 100% 0%, rgba(72, 211, 208, 0.14), transparent 70%),
+          var(--bg);
+      }
+      main {
+        padding: 14px 14px 12px;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .top img {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+      }
+      .titles {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      h1 {
+        margin: 0;
+        font:
+          600 21px/1.1 Georgia,
+          'Times New Roman',
+          serif;
+        letter-spacing: 0.01em;
+      }
+      .sub {
+        margin: 2px 0 0;
+        font-size: 11.5px;
+        color: var(--muted);
+        letter-spacing: 0.04em;
+      }
+      .banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin: 0 0 10px;
+        padding: 9px 11px;
+        border: 1px solid rgba(252, 165, 165, 0.35);
+        border-radius: 10px;
+        background: rgba(252, 165, 165, 0.09);
+        color: #ffe4e4;
+        font-size: 12.5px;
+      }
+      .banner[hidden] {
+        display: none;
+      }
+      textarea {
+        display: block;
+        width: 100%;
+        min-height: 96px;
+        max-height: 220px;
+        resize: vertical;
+        padding: 11px 12px;
+        color: var(--text);
+        background: rgba(9, 8, 24, 0.74);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        font: inherit;
+        line-height: 1.5;
+        outline: none;
+        transition:
+          border-color 0.15s ease,
+          box-shadow 0.15s ease;
+      }
+      textarea::placeholder {
+        color: #7f789f;
+      }
+      textarea:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(155, 123, 255, 0.22);
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+        color: var(--text);
+        border-radius: 10px;
+        transition:
+          transform 0.12s ease,
+          background 0.15s ease,
+          border-color 0.15s ease,
+          opacity 0.15s ease;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      .btn {
+        padding: 9px 10px;
+        font-size: 13px;
+        font-weight: 600;
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid var(--line);
+      }
+      .btn:hover:not(:disabled) {
+        border-color: rgba(191, 164, 255, 0.5);
+        background: rgba(191, 164, 255, 0.09);
+      }
+      .btn.primary {
+        color: #100a26;
+        background: linear-gradient(180deg, #aa8eff, #7c5cff);
+        border-color: rgba(255, 255, 255, 0.14);
+        font-weight: 700;
+      }
+      .btn.primary:hover:not(:disabled) {
+        transform: translateY(-1px);
+        background: linear-gradient(180deg, #b79dff, #8466ff);
+      }
+      .wide {
+        grid-column: 1 / -1;
+      }
+      .ghost {
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--accent);
+        background: rgba(191, 164, 255, 0.08);
+        border: 1px solid var(--line);
+      }
+      .ghost:hover {
+        background: rgba(191, 164, 255, 0.16);
+      }
+      .link-btn {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--accent);
+        font-size: 12.5px;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .link-btn:hover {
+        color: #d8c8ff;
+      }
+      .output {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-left: 3px solid var(--accent);
+        border-radius: 8px;
+        background: rgba(196, 181, 253, 0.08);
+        font-size: 13px;
+        max-height: 240px;
+        overflow: auto;
+      }
+      .output[hidden] {
+        display: none;
+      }
+      .output.busy {
+        border-left-color: var(--aqua);
+        color: var(--muted);
+      }
+      .output.ok {
+        border-left-color: var(--ok);
+        background: rgba(134, 239, 172, 0.08);
+      }
+      .output.error {
+        border-left-color: var(--error);
+        background: rgba(252, 165, 165, 0.08);
+        color: #ffe4e4;
+      }
+      .output-body {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        user-select: text;
+      }
+      .output .link-btn {
+        display: inline-block;
+        margin-top: 8px;
+      }
+      .hint {
+        margin: 9px 2px 0;
+        font-size: 11.5px;
+        color: #8c85ad;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="top">
+        <img src="icons/icon-192.png" alt="" width="32" height="32" />
+        <div class="titles">
+          <h1>Athena</h1>
+          <p class="sub">Local voice assistant</p>
+        </div>
+        <button type="button" id="optionsBtn" class="ghost">Options</button>
+      </header>
+
+      <div id="keyWarn" class="banner" role="alert" hidden>
+        <span>Set your desktop key in Options.</span>
+        <button type="button" id="keyWarnOpen" class="link-btn">Open Options</button>
+      </div>
+
+      <textarea
+        id="text"
+        rows="4"
+        maxlength="8000"
+        placeholder="Write a note or ask Athena..."
+        aria-label="Note or question for Athena"
+      ></textarea>
+
+      <div class="actions">
+        <button type="button" id="saveNote" class="btn">Save to Inbox</button>
+        <button type="button" id="ask" class="btn primary">Ask Athena</button>
+        <button type="button" id="savePage" class="btn wide">Save this page</button>
+      </div>
+
+      <section id="output" class="output" aria-live="polite" hidden></section>
+      <p class="hint">Ctrl+Enter asks. Saves go to Athena's Inbox on your PC.</p>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

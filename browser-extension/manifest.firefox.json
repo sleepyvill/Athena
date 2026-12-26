@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Athena",
+  "version": "1.4.0",
+  "description": "Save notes, pages and selections to your local Athena assistant, or ask it about what you are reading.",
+  "permissions": ["contextMenus", "storage", "notifications", "activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "athena-companion@local"
+    }
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Athena",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "192": "icons/icon-192.png"
+    }
+  },
+  "icons": {
+    "192": "icons/icon-192.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

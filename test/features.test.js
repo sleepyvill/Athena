@@ -534,3 +534,145 @@ test('scheduled skills run once a day only when scopes are allowed', async (t) =
   assert.equal(await hub.checkSkillSchedules(), false, 'once per day');
   assert.equal((await hub.handle('owner', 'state', {})).agenda.length, 1);
 });
+
+test('feeds through hub: add, state, digest, voice and brief', async (t) => {
+  const dir = temp(t);
+  const rss = `<?xml version="1.0"?><rss version="2.0"><channel><title>Test</title>
+    <item><title>Telescope news</title><link>https://example.com/a</link><description>Mirror update</description><pubDate>Sat, 27 Dec 2026 08:00:00 GMT</pubDate><guid>a1</guid></item>
+    <item><title>Second item</title><link>https://example.com/b</link><description>Other</description><pubDate>Fri, 26 Dec 2026 08:00:00 GMT</pubDate><guid>b1</guid></item>
+  </channel></rss>`;
+  t.mock.method(globalThis, 'fetch', async () => new Response(rss, { status: 200, headers: { 'content-type': 'application/rss+xml' } }));
+  const hub = createHub(dir, '', { clock: () => new Date('2026-12-27T09:00:00') });
+  const added = await hub.handle('owner', 'feeds', { action: 'add', url: 'https://example.com/feed.xml', name: 'Test' });
+  assert.equal(added.feed.count, 2);
+  const state = await hub.handle('owner', 'state', {});
+  assert.equal(state.feedList.length, 1);
+  assert.equal(state.feeds[0].title, 'Telescope news');
+  const voice = await hub.handle('owner', 'ask', { text: "what's new?" });
+  assert.match(voice.reply, /Telescope news/);
+  const brief = await hub.handle('owner', 'agenda', { action: 'brief', solo: false });
+  assert.match(brief.reply, /Telescope news/);
+  const removed = await hub.handle('owner', 'feeds', { action: 'remove', id: state.feedList[0].id });
+  assert.equal(removed.feedList.length, 0);
+});
+
+test('journal and dreams through hub: check-in, habits, weekly, notebook', async (t) => {
+  const dir = temp(t);
+  const when = new Date(2026, 11, 27, 22, 5);
+  const hub = createHub(dir, '', { clock: () => when });
+  await hub.handle('owner', 'journal', { action: 'mood', score: 4 });
+  await hub.handle('owner', 'journal', { action: 'energy', score: 3 });
+  await hub.handle('owner', 'journal', { action: 'note', text: 'Good focus today' });
+  const habit = await hub.handle('owner', 'journal', { action: 'habitAdd', name: 'Stretch', question: 'Did you stretch?' });
+  await hub.handle('owner', 'journal', { action: 'habitToggle', habitId: habit.habit.id, value: true });
+  let state = await hub.handle('owner', 'state', {});
+  assert.equal(state.journal.mood, 4);
+  assert.equal(Boolean(state.journal.habits[0].done), true);
+  const week = await hub.handle('owner', 'ask', { text: 'how was my week' });
+  assert.match(week.reply, /Mood averaged 4/);
+  assert.match(week.reply, /Stretch 1\/7/);
+  const habits = await hub.handle('owner', 'ask', { text: 'how are my habits' });
+  assert.match(habits.reply, /Stretch done/);
+  const wrote = await hub.handle('owner', 'dreams', { action: 'write', force: true });
+  assert.equal(typeof wrote.entry.text, 'string');
+  state = await hub.handle('owner', 'state', {});
+  assert.equal(state.dream.text, wrote.entry.text);
+  const notice = await hub.handle('owner', 'ask', { text: 'what did you notice yesterday' });
+  assert.equal(notice.reply, wrote.entry.text);
+  await hub.handle('owner', 'journal', { action: 'erase', confirm: 'erase' });
+  assert.equal((await hub.handle('owner', 'state', {})).journal.mood, null);
+});
+
+test('speakers through hub: enroll synthesized voice, list, remove, identify', async (t) => {
+  const dir = temp(t);
+  const hub = createHub(dir);
+  const pcm = new Int16Array(16000 * 2);
+  for (let i = 0; i < pcm.length; i++)
+    pcm[i] = Math.round(10000 * Math.sin((2 * Math.PI * 180 * i) / 16000) * (0.5 + 0.5 * Math.sin((2 * Math.PI * 3 * i) / 16000)));
+  const enrolled = hub.speakers.enroll('Vi', pcm);
+  assert.equal(enrolled.name, 'Vi');
+  let state = await hub.handle('owner', 'state', {});
+  assert.equal(state.speakers.length, 1);
+  assert.equal(state.speakers[0].name, 'Vi');
+  const id = hub.speakers.identify(pcm);
+  assert.equal(id.name, 'Vi');
+  await hub.handle('owner', 'speakers', { action: 'remove', id: enrolled.id });
+  state = await hub.handle('owner', 'state', {});
+  assert.equal(state.speakers.length, 0);
+});
+
+test('push through hub: phone-origin subscription, list and remove', async (t) => {
+  const dir = temp(t);
+  const hub = createHub(dir, 'https://phone.example');
+  const code = (await hub.handle('owner', 'code', {})).code;
+  const paired = hub.pair(code, 'Phone');
+  const phone = hub.authenticate(paired.key, true);
+  const p256dh = Buffer.alloc(65, 4).toString('base64url');
+  const auth = Buffer.alloc(16, 7).toString('base64url');
+  const sub = await hub.handle(phone, 'push', {
+    action: 'subscribe',
+    endpoint: 'https://push.example/abc',
+    p256dh,
+    auth,
+    label: 'Phone'
+  });
+  assert.ok(sub.subscription.id);
+  const state = await hub.handle('owner', 'state', {});
+  assert.equal(state.pushes.length, 1);
+  assert.equal(state.pushes[0].label, 'Phone');
+  assert.ok(state.pushKey.length > 80);
+  assert.equal(state.pushes[0].endpoint, undefined, 'endpoint is hidden');
+  await hub.handle(phone, 'push', { action: 'unsubscribe', endpoint: 'https://push.example/abc' });
+  assert.equal((await hub.handle('owner', 'state', {})).pushes.length, 0);
+});
+
+test('ambient capture through hub: timeline text, state, clear', async (t) => {
+  const dir = temp(t);
+  const when = new Date(2026, 11, 27, 11, 0);
+  const hub = createHub(dir, '', { clock: () => when });
+  let calls = 0;
+  hub.configureAmbient({
+    snapshot: async () => Buffer.from('fake-jpeg-' + calls++),
+    describe: async () => 'VS Code with a deploy error dialog',
+    ocr: async () => ''
+  });
+  await hub.handle('owner', 'profile', {
+    name: '', voice: 3, speed: 1, minutes: 60, games: '', breaks: true, gamesOnly: false,
+    pallasReactions: false, clipboardHistory: false, screenTimeline: false, ambientCapture: true
+  });
+  const tick = await hub.handle('owner', 'ambient', { action: 'tick' });
+  assert.match(tick.entry.caption, /deploy error/);
+  const state = await hub.handle('owner', 'state', {});
+  assert.equal(state.ambient.running, true);
+  assert.ok(state.ambient.count >= 1);
+  const recent = await hub.handle('owner', 'timeline', { action: 'recent', since: 0, limit: 5 });
+  assert.ok(recent.items.some((r) => /deploy error/.test(r.text)));
+  const cleared = await hub.handle('owner', 'ambient', { action: 'clear' });
+  assert.ok(cleared.cleared >= 1);
+  await hub.handle('owner', 'profile', {
+    name: '', voice: 3, speed: 1, minutes: 60, games: '', breaks: true, gamesOnly: false,
+    pallasReactions: false, clipboardHistory: false, screenTimeline: false, ambientCapture: false
+  });
+});
+
+test('MCP client through hub: add, list, validate, remove', async (t) => {
+  const dir = temp(t);
+  const hub = createHub(dir);
+  const added = await hub.handle('owner', 'mcpClient', {
+    action: 'add',
+    name: 'Local tools',
+    url: 'http://127.0.0.1:3999/mcp',
+    token: 'secret-token'
+  });
+  assert.equal(added.server.name, 'Local tools');
+  let state = await hub.handle('owner', 'state', {});
+  assert.equal(state.mcpServers.length, 1);
+  assert.equal(state.mcpServers[0].token, undefined);
+  assert.ok(!JSON.stringify(state).includes('secret-token'));
+  await assert.rejects(
+    () => hub.handle('owner', 'mcpClient', { action: 'add', name: 'Bad', url: 'http://example.com/mcp' }),
+    /http/i
+  );
+  const removed = await hub.handle('owner', 'mcpClient', { action: 'remove', id: added.server.id });
+  assert.equal(removed.mcpServers.length, 0);
+});

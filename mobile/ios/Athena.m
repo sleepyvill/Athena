@@ -89,7 +89,7 @@
     self.window = [[UIWindow alloc] initWithFrame:bounds];
     UIViewController *root = [UIViewController new];
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
-    config.applicationNameForUserAgent = @"Mobile AthenaCompanion/1.4";
+    config.applicationNameForUserAgent = @"Mobile AthenaCompanion/1.5";
     config.allowsInlineMediaPlayback = YES;
     config.mediaTypesRequiringUserActionForPlayback = 0;
     self.web = [[WKWebView alloc] initWithFrame:bounds configuration:config];

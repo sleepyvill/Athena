@@ -37,9 +37,14 @@ export function remoteLevel(value) {
   if (!reduced.matches) schedule();
 }
 const active = () => speaking || volume > 0 || remoteVolume > 0;
+export function getLevel() {
+  return Math.max(volume, remoteVolume);
+}
+
 export function level(value = 0, voice = false) {
   const wasActive = active();
   volume = Math.min(1, value);
+  character.style.setProperty('--voice', volume.toFixed(2));
   if (speaking !== voice) {
     speaking = voice;
     character.classList.toggle('speaking', voice);

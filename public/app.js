@@ -4,6 +4,7 @@ import { attachChoices } from './choices.js';
 import * as audio from './audio.js';
 import { renderPanel } from './panels.js';
 import { monitor } from './monitor.js';
+import { toggleOverlay } from './overlay.js';
 import { wakeListener, calibrate, voiceProfile, forgetVoice, personalMatch } from './wake.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -16,6 +17,7 @@ const ui = {
   refresh,
   open,
   close,
+  overlay: toggleOverlay,
   preview,
   toggleWake,
   followSeconds,
@@ -317,7 +319,7 @@ function followSeconds() {
   const n = Number(localStorage.followSeconds);
   return [8, 20, 60, 120].includes(n) ? n : 20;
 }
-function voiceTurn(text, fromWake, follow = false) {
+function voiceTurn(text, fromWake, follow = false, speaker = null) {
   const phrase = text
     .toLowerCase()
     .replaceAll('’', "'")
@@ -342,7 +344,11 @@ function voiceTurn(text, fromWake, follow = false) {
   if (follow && /^(?:repeat that|say that again|could you repeat that)$/.test(phrase)) {
     return present({ reply: $('#reply').textContent }, ++cycle, $('#question').textContent);
   }
-  return submit('ask', { text, voice: true, wake: fromWake }, text);
+  return submit(
+    'ask',
+    { text, voice: true, wake: fromWake, ...(speaker?.name ? { speaker } : {}) },
+    text
+  );
 }
 $('#endConversation').onclick = () => cancel();
 function idleHint() {
@@ -723,7 +729,7 @@ async function startListening(fromWake = false, follow = false) {
     if (!follow) say('Just a moment…');
     setMode('wait', 'Transcribing on your PC', follow);
     if (!fromWake && personalMatch(pattern)) return startListening(true);
-    const { text } = await request('listen', pcm);
+    const { text, speaker } = await request('listen', pcm);
     if (c !== cycle) return;
     if (!fromWake && /^(?:(?:hey|hello|hi)[, ]+)?athena[.!?,]*$/i.test(text.trim()))
       return startListening(true);
@@ -737,7 +743,7 @@ async function startListening(fromWake = false, follow = false) {
     }
     if (follow && !text) return cancel();
     if (!text) throw new Error('I didn’t catch that. Tap the mic and try again.');
-    await voiceTurn(text, fromWake, follow);
+    await voiceTurn(text, fromWake, follow, speaker);
   } catch (e) {
     if (c === cycle) {
       cancel();
@@ -1088,3 +1094,11 @@ window.__athenaShare = async (text) => {
     return false;
   }
 };
+
+// Voice barge-in: speaking over a reply stops it and hands the turn to listening.
+audio.onBargeIn(() => {
+  if (mode === 'speak' && speech) {
+    cancel();
+    startListening(false, true);
+  }
+});

@@ -175,7 +175,9 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
       JSON.stringify(data.agenda) !== JSON.stringify(state?.agenda) ||
       JSON.stringify(data.calendar) !== JSON.stringify(state?.calendar) ||
       JSON.stringify(data.loops) !== JSON.stringify(state?.loops) ||
-      JSON.stringify(data.weather) !== JSON.stringify(state?.weather);
+      JSON.stringify(data.weather) !== JSON.stringify(state?.weather) ||
+      JSON.stringify(data.journal) !== JSON.stringify(state?.journal) ||
+      JSON.stringify(data.dream) !== JSON.stringify(state?.dream);
     if (data?.solo !== state?.solo) previousDue = undefined;
     data = state;
     if (changed || !tick) pulse(changed);
@@ -206,6 +208,7 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
      </form>
      <div id="dayItems"></div>
      <div id="loopList"></div>
+     <div id="journalCard"></div>
      <div id="dayTips"><strong>${icon('mic')}Try saying</strong>
        <p>“Remind me in ten minutes to stretch.”<br>“Add reading to my list.”<br>“Start a timer for five minutes.”</p>
        <small>Keep Athena running on your PC. Open this chat on your phone to see alerts.</small></div>
@@ -402,6 +405,32 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
               .join('')
           : '';
       }
+      const journalBox = $('#journalCard');
+      if (journalBox) {
+        const j = data.journal;
+        if (j) {
+          const dream = data.dream;
+          journalBox.innerHTML =
+            heading('Journal', j.mood ? 'mood ' + j.mood + '/5' : 'not checked in') +
+            `<div class="moodRow" role="group" aria-label="Mood today">${[1, 2, 3, 4, 5]
+              .map(
+                (n) =>
+                  `<button type="button" data-jmood="${n}" aria-pressed="${j.mood === n}" aria-label="Mood ${n} of 5">${['😞', '😕', '😐', '🙂', '😄'][n - 1]}</button>`
+              )
+              .join('')}</div>` +
+            `<div class="jNote"><input id="jNote" maxlength="4000" placeholder="One line about today" value="${esc(j.note || '')}"><button type="button" data-jnote="1">${icon('check')}</button></div>` +
+            (j.habits || [])
+              .map(
+                (h) =>
+                  `<div class="entry habitRow"><div class="entryLine"><div><strong>${esc(h.name)}</strong>${h.question ? '<small>' + esc(h.question) + '</small>' : ''}</div><button type="button" data-habit="${h.id}" data-value="${h.done ? '0' : '1'}" aria-pressed="${!!h.done}" aria-label="Toggle ${esc(h.name)}">${icon(h.done ? 'circle-check' : 'circle')}</button></div></div>`
+              )
+              .join('') +
+            `<button type="button" class="wide" data-habitadd="1">${icon('plus')} Add habit</button>` +
+            (dream
+              ? `<div class="dreamPage"><strong>Pallas's notebook · ${esc(dream.date)}</strong><p>${esc(dream.text)}</p></div>`
+              : '');
+        }
+      }
       if (expanded) {
         const el = list.querySelector('[data-id="' + expanded + '"] .options');
         if (el) el.hidden = false;
@@ -411,6 +440,25 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
     $('#dayView').onclick = (e) => {
       const b = e.target.closest('button');
       if (!b) return;
+      if (b.dataset.jmood) {
+        request('journal', { action: 'mood', score: Number(b.dataset.jmood) }).then(() => refresh(true)).catch((err) => notify(err.message));
+        return;
+      }
+      if (b.dataset.jnote) {
+        const text = $('#jNote')?.value || '';
+        request('journal', { action: 'note', text }).then(() => { notify('Saved.'); return refresh(true); }).catch((err) => notify(err.message));
+        return;
+      }
+      if (b.dataset.habit) {
+        request('journal', { action: 'habitToggle', habitId: b.dataset.habit, value: b.dataset.value === '1' }).then(() => refresh(true)).catch((err) => notify(err.message));
+        return;
+      }
+      if (b.dataset.habitadd) {
+        const name = prompt('Habit name');
+        if (!name) return;
+        request('journal', { action: 'habitAdd', name }).then(() => refresh(true)).catch((err) => notify(err.message));
+        return;
+      }
       if (b.dataset.loop) {
         request('loops', {
           action: b.dataset.loop,

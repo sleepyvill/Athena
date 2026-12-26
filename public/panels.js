@@ -3,6 +3,7 @@ import { conversation, reader } from './conversation.js';
 import { personalPanel } from './insights.js';
 import { setMotion } from './stage.js';
 import { inboxPanel } from './inbox.js';
+import { pushStatus, enablePush, disablePush, enrollSpeaker } from './settings-extra.js';
 const escape = (s) =>
   String(s ?? '')
     .replaceAll('&', '&amp;')
@@ -190,6 +191,7 @@ export function renderPanel(name, s, ui) {
       }
       ${s.engines.hearing ? wide('calibrateVoice', icon('audio-lines') + (ui.calibrated() ? ' Voice calibrated · Manage' : ' Calibrate my voice'), false) : ''}
       ${check('Keep listening after each reply', 'handsfree', localStorage.handsfree !== 'no')}
+      ${check('Interrupt Athena by speaking', 'bargeIn', localStorage.bargeIn !== 'no')}
       <div id="followSettings" ${localStorage.handsfree === 'no' ? 'hidden' : ''}>
         <label for="followSeconds">Wait for your next question</label>
         <select id="followSeconds">${[8, 20, 60, 120].map((seconds) => option(seconds, seconds < 60 ? seconds + ' seconds' : seconds === 60 ? '1 minute' : '2 minutes', ui.followSeconds())).join('')}</select>
@@ -227,6 +229,7 @@ export function renderPanel(name, s, ui) {
               check('Silent reactions while sharing screen', 'pallasReactions', p.pallasReactions === true) +
               check('Remember clipboard history on this PC', 'clipboardHistory', p.clipboardHistory === true) +
               check('Remember screen captions while sharing (local timeline)', 'screenTimeline', p.screenTimeline === true) +
+              check('Ambient capture: keyframe + OCR while desktop sharing is on', 'ambientCapture', p.ambientCapture === true) +
               '<details><summary>Recognize additional games</summary>' +
               field(
                 'Game or process names, separated by commas',
@@ -241,6 +244,9 @@ export function renderPanel(name, s, ui) {
         }
       </form>
       ${s.owner ? '' : '<p>Save shared voice preferences on your PC.</p>'}
+      <h3>Notifications</h3>
+      <div class="row"><span id="pushState">Checking…</span><button type="button" id="pushToggle">Enable</button></div>
+      <p>Web Push for this browser or installed app; ntfy is used when <code>NTFY_URL</code> and <code>NTFY_TOPIC</code> are set in <code>.local/.env</code>.</p>
       ${
         s.owner
           ? `<h3>Weather</h3>
@@ -280,10 +286,51 @@ export function renderPanel(name, s, ui) {
         }</div>
         <button type="button" id="reloadSkills" class="wide">${icon('refresh-cw')} Reload skills</button>
         <h3>MCP server</h3>
-        <p>Local endpoint <code>http://127.0.0.1:47831/mcp</code> (loopback only). Clients authenticate with the bearer key in <code>.local/mcp.key</code>. Exposes Today, memory, Inbox, loops, weather, calendar, device list and skill list tools.</p>`
+        <p>Local endpoint <code>http://127.0.0.1:47831/mcp</code> (loopback only). Clients authenticate with the bearer key in <code>.local/mcp.key</code>. Exposes Today, memory, Inbox, loops, weather, calendar, device list and skill list tools.</p>
+        <h3>MCP client</h3>
+        <div id="mcpServerList">${
+          (s.mcpServers || [])
+            .map(
+              (srv) =>
+                `<div class="row">${escape(srv.name)}<small>${escape(srv.url)}</small><button type="button" data-removemcp="${escape(srv.id)}" aria-label="Remove ${escape(srv.name)}">${icon('x')}</button></div>`
+            )
+            .join('') || '<p>No MCP servers configured.</p>'
+        }</div>
+        <label for="mcpName">Server name</label><input id="mcpName" maxlength="40" placeholder="Local tools">
+        <label for="mcpUrl">Server URL</label><input id="mcpUrl" placeholder="http://127.0.0.1:3000/mcp">
+        <label for="mcpToken">Bearer token (optional)</label><input id="mcpToken" type="password" autocomplete="off">
+        <button type="button" id="addMcpServer" class="wide">${icon('plus')} Add MCP server</button>
+        <h3>Voiceprints</h3>
+        <p>Record 3 seconds of speech to identify a household member on voice turns. Audio is discarded after the embedding is computed.</p>
+        <div id="speakerList">${
+          (s.speakers || [])
+            .map(
+              (sp) =>
+                `<div class="row">${escape(sp.name)}<small>${sp.samples} sample${sp.samples === 1 ? '' : 's'}</small><button type="button" data-removespeaker="${escape(sp.id)}" aria-label="Remove ${escape(sp.name)}">${icon('x')}</button></div>`
+            )
+            .join('') || '<p>No voiceprints enrolled.</p>'
+        }</div>
+        <label for="speakerName">Speaker name</label><input id="speakerName" maxlength="40" placeholder="Your name">
+        <button type="button" id="recordSpeaker" class="wide">${icon('mic')} Record voiceprint (3 s)</button>
+        <small id="speakerStatus"></small>
+        <h3>Feeds</h3>
+        <div id="feedList">${
+          (s.feedList || [])
+            .map(
+              (f) =>
+                `<div class="row">${escape(f.name)}<small>${f.count ?? 0} items${f.error ? ' · ' + escape(f.error) : ''}</small><button type="button" data-removefeed="${escape(f.id)}" aria-label="Remove ${escape(f.name)}">${icon('x')}</button></div>`
+            )
+            .join('') || '<p>No feeds yet.</p>'
+        }</div>
+        <label for="feedUrl">RSS or Atom URL</label><input id="feedUrl" placeholder="https://example.com/feed.xml">
+        <button type="button" id="addFeedRss" class="wide">${icon('plus')} Add feed</button>
+        <button type="button" id="refreshFeeds" class="wide">${icon('refresh-cw')} Refresh feeds now</button>
+        <p>Ambient capture: ${s.ambient?.running ? escape(s.ambient.count + ' keyframes saved, running') : 'off or waiting for desktop sharing'}.</p>`
           : ''
       }
       <h3>Animation</h3>
+      <button type="button" id="overlayBtn" class="wide">${icon('monitor')} Floating overlay</button>
+      <p>Pins a small Athena companion above other windows in Chromium-based browsers. Shows the live face, voice mouth movement and the current status line.</p>
       <label for="fps">Frame rate on this device</label>
       <select id="fps">${[
         [60, 'Smooth · 60 fps'],
@@ -325,12 +372,39 @@ export function renderPanel(name, s, ui) {
         pallasReactions: $('#pallasReactions')?.checked,
         clipboardHistory: $('#clipboardHistory')?.checked,
         screenTimeline: $('#screenTimeline')?.checked,
+        ambientCapture: $('#ambientCapture')?.checked,
         voice: +values.voice,
         speed: +values.speed,
         minutes: +values.minutes
       };
     };
     $('#fps').onchange = (e) => setMotion(e.target.value);
+    click('#overlayBtn', () => ui.overlay());
+    let pushOn = false;
+    const pushLabel = async () => {
+      const el = $('#pushState');
+      const button = $('#pushToggle');
+      if (!el || !button) return;
+      const status = await pushStatus();
+      pushOn = status === 'on';
+      el.textContent =
+        status === 'on'
+          ? 'Push notifications on for this device'
+          : status === 'unsupported'
+            ? 'Push not supported in this browser'
+            : status === 'denied'
+              ? 'Notifications blocked in browser settings'
+              : 'Push notifications off';
+      button.textContent = pushOn ? 'Disable' : 'Enable';
+      button.disabled = status === 'unsupported' || status === 'denied';
+    };
+    pushLabel();
+    if ($('#pushToggle'))
+      click('#pushToggle', async () => {
+        if (pushOn) await disablePush(request);
+        else await enablePush(request, s.pushKey);
+        await pushLabel();
+      });
     if ($('#calibrateVoice')) click('#calibrateVoice', () => open('calibration'));
     if ($('#wakeSetting')) $('#wakeSetting').onchange = ui.toggleWake;
     if ($('#focusNow'))
@@ -339,6 +413,7 @@ export function renderPanel(name, s, ui) {
       localStorage.handsfree = e.target.checked ? 'yes' : 'no';
       $('#followSettings').hidden = !e.target.checked;
     };
+    $('#bargeIn').onchange = (e) => (localStorage.bargeIn = e.target.checked ? 'yes' : 'no');
     $('#followSeconds').onchange = (e) => (localStorage.followSeconds = e.target.value);
     click('#preview', () => preview(profile()));
     click('#modelPage', () => open('model'));
@@ -396,7 +471,7 @@ export function renderPanel(name, s, ui) {
         open('settings');
         notify('Calendar added.');
       });
-      for (const b of target.querySelectorAll('[data-removefeed]'))
+      for (const b of target.querySelectorAll('#calFeeds [data-removefeed]'))
         b.onclick = run(async () => {
           await request('calendar', { action: 'removeFeed', id: b.dataset.removefeed });
           await refresh(true);
@@ -419,6 +494,57 @@ export function renderPanel(name, s, ui) {
         await refresh(true);
         open('settings');
         notify('Skills reloaded.');
+      });
+      click('#addMcpServer', async () => {
+        const name = $('#mcpName').value.trim();
+        const url = $('#mcpUrl').value.trim();
+        const token = $('#mcpToken').value.trim();
+        if (!name || !url) throw new Error('Enter an MCP server name and URL.');
+        await request('mcpClient', { action: 'add', name, url, token: token || undefined });
+        await refresh(true);
+        open('settings');
+        notify('MCP server added.');
+      });
+      for (const b of target.querySelectorAll('[data-removemcp]'))
+        b.onclick = run(async () => {
+          await request('mcpClient', { action: 'remove', id: b.dataset.removemcp });
+          await refresh(true);
+          open('settings');
+        });
+      click('#addFeedRss', async () => {
+        const url = $('#feedUrl').value.trim();
+        if (!url) throw new Error('Enter an RSS or Atom URL.');
+        await request('feeds', { action: 'add', url });
+        await refresh(true);
+        open('settings');
+        notify('Feed added.');
+      });
+      click('#refreshFeeds', async () => {
+        await request('feeds', { action: 'refresh' });
+        await refresh(true);
+        notify('Feeds refreshed.');
+      });
+      for (const b of target.querySelectorAll('#feedList [data-removefeed]'))
+        b.onclick = run(async () => {
+          await request('feeds', { action: 'remove', id: b.dataset.removefeed });
+          await refresh(true);
+          open('settings');
+        });
+      for (const b of target.querySelectorAll('[data-removespeaker]'))
+        b.onclick = run(async () => {
+          await request('speakers', { action: 'remove', id: b.dataset.removespeaker });
+          await refresh(true);
+          open('settings');
+        });
+      click('#recordSpeaker', async () => {
+        const name = $('#speakerName').value.trim();
+        const statusEl = $('#speakerStatus');
+        if (!name) throw new Error('Enter a speaker name first.');
+        if (statusEl) statusEl.textContent = 'Recording 3 seconds…';
+        await enrollSpeaker(name);
+        await refresh(true);
+        open('settings');
+        notify('Voiceprint saved.');
       });
       click('#quit', () => {
         if (confirm('Stop Athena on this PC and disconnect all paired devices until you reopen it?'))

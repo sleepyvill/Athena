@@ -3,6 +3,64 @@ let meter;
 export function onMeter(fn) {
   meter = fn;
 }
+let bargeHandler,
+  bargeStream,
+  bargeSource,
+  bargeRaf,
+  bargeActive = false;
+export function onBargeIn(fn) {
+  bargeHandler = fn;
+}
+function stopBargeWatch() {
+  bargeActive = false;
+  cancelAnimationFrame(bargeRaf);
+  bargeRaf = undefined;
+  try {
+    bargeSource?.disconnect();
+  } catch {}
+  bargeSource = undefined;
+  bargeStream?.getTracks().forEach((t) => t.stop());
+  bargeStream = undefined;
+}
+async function startBargeWatch() {
+  if (!bargeHandler || bargeActive || !navigator.mediaDevices?.getUserMedia || localStorage.bargeIn === 'no')
+    return;
+  bargeActive = true;
+  try {
+    const stream = await microphone();
+    if (!bargeActive) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    bargeStream = stream;
+    const source = context.createMediaStreamSource(stream);
+    bargeSource = source;
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    const data = new Float32Array(analyser.fftSize);
+    let hits = 0;
+    const started = Date.now();
+    const watch = () => {
+      if (!bargeActive) return;
+      analyser.getFloatTimeDomainData(data);
+      const value = rms(data);
+      if (Date.now() - started > 380) {
+        if (value > 0.085) hits++;
+        else hits = Math.max(0, hits - 1);
+        if (hits >= 5) {
+          stopBargeWatch();
+          bargeHandler?.();
+          return;
+        }
+      }
+      bargeRaf = requestAnimationFrame(watch);
+    };
+    watch();
+  } catch {
+    stopBargeWatch();
+  }
+}
 function level(value = 0, voice = false) {
   drawLevel(value, voice);
   if (value > 0) meter?.(Math.min(1, value), voice);
@@ -257,6 +315,7 @@ export async function play(text, profile, request, onStart) {
           source.start(0, offset);
           player = playing;
           update();
+          startBargeWatch();
           onStart?.();
           onStart = undefined;
         });
@@ -270,6 +329,7 @@ export async function play(text, profile, request, onStart) {
       }
     }
   } finally {
+    stopBargeWatch();
     if (current === version) {
       pauseSpeech(false);
       level();

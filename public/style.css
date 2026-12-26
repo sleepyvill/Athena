@@ -2788,3 +2788,18 @@ kbd {
 .entry.loop.pending { opacity: 0.85; }
 .entry.cap p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.85; }
 #inboxView textarea { width: 100%; }
+
+/* Amplitude lipsync on the main face */
+#character #mouth {
+  transform: scaleY(calc(0.35 + var(--voice, 0) * 0.9));
+  transform-origin: 50% 70%;
+}
+
+.moodRow { display: flex; gap: 8px; margin: 8px 0; }
+.moodRow button { flex: 1; font-size: 22px; padding: 6px; border-radius: 12px; background: #ffffff0d; border: 1px solid transparent; }
+.moodRow button[aria-pressed='true'] { border-color: #cebcff; background: #cebcff22; }
+.jNote { display: flex; gap: 8px; margin: 8px 0; }
+.jNote input { flex: 1; min-width: 0; }
+.dreamPage { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: #ffffff0d; }
+.dreamPage p { margin: 6px 0 0; font-style: italic; opacity: 0.9; }
+.habitRow { margin: 4px 0; }
