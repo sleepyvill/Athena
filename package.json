@@ -20,6 +20,7 @@
     "install:linux": "node scripts/install-linux.js",
     "phone": "node scripts/phone.js",
     "dictate": "node scripts/dictate.js",
+    "ask": "node scripts/ask.js",
     "format": "prettier --write \"src/**/*.js\" \"public/*.{js,css,html}\" \"scripts/*.js\" \"test/*.js\""
   },
   "dependencies": {
