@@ -297,6 +297,11 @@ export function renderPanel(name, s, ui) {
         <label for="quietEnd">Quiet until</label><input id="quietEnd" type="time" value="${escape(s.proactive?.quietEnd || '07:00')}">
         <button type="button" id="saveProactive" class="wide">${icon('shield-check')} Save watchtower</button>
         <p>Non-urgent pushes obey quiet hours, a ${s.proactive?.minGapMin ?? 10}-minute gap and daily budgets. Three ignored items mute that category for 24h.</p>
+        <p>${s.dnd?.active ? 'Quiet mode on until ' + escape(new Date(s.dnd.until).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) : 'Quiet mode off'}</p>
+        <label for="dndMinutes">Quiet mode minutes</label>
+        <input id="dndMinutes" type="number" min="1" max="1440" value="60">
+        <button type="button" id="saveDnd" class="wide">${icon('bell')} Quiet mode on</button>
+        <button type="button" id="clearDnd" class="wide">Quiet mode off</button>
         <h3>MCP client</h3>
         <div id="mcpServerList">${
           (s.mcpServers || [])
@@ -523,6 +528,18 @@ export function renderPanel(name, s, ui) {
         });
         await refresh(true);
         notify('Watchtower saved.');
+      });
+      click('#saveDnd', async () => {
+        await request('dnd', { action: 'on', minutes: Number($('#dndMinutes').value) });
+        await refresh(true);
+        open('settings');
+        notify('Quiet mode on.');
+      });
+      click('#clearDnd', async () => {
+        await request('dnd', { action: 'off' });
+        await refresh(true);
+        open('settings');
+        notify('Quiet mode off.');
       });
       click('#importDocs', async () => {
         const path = $('#docPath').value.trim();

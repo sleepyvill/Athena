@@ -883,3 +883,30 @@ test('scheduled morning brief: set by voice, fires once at the minute, disable',
     /Brief time/
   );
 });
+
+test('quiet mode (DND): voice, state, push gating, critical bypass, off', async (t) => {
+  const dir = temp(t);
+  let when = new Date(2026, 11, 27, 10, 0);
+  const hub = createHub(dir, '', { clock: () => when });
+  const on = await hub.handle('owner', 'ask', { text: 'quiet mode for 30 minutes' });
+  assert.match(on.reply, /Quiet mode on for 30 minutes/);
+  let state = await hub.handle('owner', 'state', {});
+  assert.equal(state.dnd.active, true);
+  const quiet = await hub.pushNotify({ title: 'T', body: 'Insight', tag: 'dream', category: 'insight', urgency: 1 });
+  assert.equal(quiet.skipped, 'dnd');
+  const reminder = await hub.pushNotify({ title: 'T', body: 'Due', tag: 'agenda', urgency: 2 });
+  assert.equal(reminder.skipped, 'dnd');
+  const critical = await hub.pushNotify({ title: 'T', body: 'Watchword', tag: 'alert', category: 'alert', urgency: 3 });
+  assert.equal(critical.skipped, undefined, 'critical bypasses DND');
+  const status = await hub.handle('owner', 'ask', { text: 'is quiet mode on?' });
+  assert.match(status.reply, /Quiet mode is on for about 30 more minutes/);
+  when = new Date(2026, 11, 27, 10, 31);
+  const expired = await hub.handle('owner', 'state', {});
+  assert.equal(expired.dnd.active, false, 'expires automatically');
+  const off = await hub.handle('owner', 'ask', { text: 'turn off quiet mode' });
+  assert.match(off.reply, /Quiet mode off/);
+  const api = await hub.handle('owner', 'dnd', { action: 'on', minutes: 15 });
+  assert.equal(api.active, true);
+  assert.equal((await hub.handle('owner', 'dnd', { action: 'off' })).active, false);
+  await assert.rejects(() => hub.handle('owner', 'dnd', { action: 'on', minutes: 9999 }), /1 minute to 24 hours/);
+});

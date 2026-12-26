@@ -107,6 +107,7 @@ export function createHub(
   db.profile.ambientCapture ??= false;
   db.profile.almanac ??= false;
   db.profile.briefAt ??= '';
+  db.dndUntil ??= 0;
   db.receipts ??= [];
   db.skillNotes ??= {};
   db.skillSchedule ??= {};
@@ -391,6 +392,11 @@ export function createHub(
             letter: letters.latest(),
             letters: letters.list({ limit: 6 }),
             lastAction: db.lastAction || null,
+            dnd: (() => {
+              const nowMs = clock ? +clock() : Date.now();
+              const until = Number(db.dndUntil) || 0;
+              return { active: until > nowMs, until: until > nowMs ? until : 0 };
+            })(),
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -1022,6 +1028,30 @@ export function createHub(
         reply: hits.length ? hits.map((h) => h.title + ' — ' + h.feed).join(' · ').slice(0, 480) + '.' : 'Nothing in your feeds matches that.'
       };
     }
+    const quietSet = simple.match(/^(?:quiet mode|do not disturb|dnd)(?: for (\d{1,3})\s*(minutes?|mins?|hours?|hrs?))?[.!]*$/i);
+    if (quietSet) {
+      let minutes = 60;
+      if (quietSet[1]) {
+        const n = Number(quietSet[1]);
+        minutes = /^h/i.test(quietSet[2]) ? n * 60 : n;
+      }
+      if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440)
+        return { reply: 'Quiet mode can last from 1 minute to 24 hours.' };
+      const nowMs = clock ? +clock() : Date.now();
+      db.dndUntil = nowMs + minutes * 60000;
+      save();
+      return { reply: 'Quiet mode on for ' + minutes + ' minute' + (minutes === 1 ? '' : 's') + '. Only critical alerts can get through.' };
+    }
+    if (/^(?:turn off|disable|stop|cancel) (?:quiet mode|do not disturb|dnd)[.!]*$/i.test(simple)) {
+      db.dndUntil = 0;
+      save();
+      return { reply: 'Quiet mode off.' };
+    }
+    if (/^(?:is )?(?:quiet mode|dnd)(?: (?:on|active))?[?.!]*$/i.test(simple) || /^(?:how long is )?(?:quiet mode|dnd)[?.!]*$/i.test(simple)) {
+      const nowMs = clock ? +clock() : Date.now();
+      const left = Math.max(0, Math.ceil(((Number(db.dndUntil) || 0) - nowMs) / 60000));
+      return { reply: left > 0 ? 'Quiet mode is on for about ' + left + ' more minute' + (left === 1 ? '' : 's') + '.' : 'Quiet mode is off.' };
+    }
     if (/^(?:save|add) (?:what i )?copied(?: (?:text|to inbox|note))?[.!]*$/i.test(simple)) {
       let text = '';
       try {
@@ -1534,6 +1564,20 @@ export function createHub(
       }
       throw new InputError('Unknown docs action.');
     }
+    if (op === 'dnd') {
+      const nowMs = clock ? +clock() : Date.now();
+      if (body.action === 'on') {
+        const minutes = Number(body.minutes ?? 60);
+        check(Number.isFinite(minutes) && minutes >= 1 && minutes <= 1440, 'Quiet mode can last from 1 minute to 24 hours.');
+        db.dndUntil = nowMs + Math.round(minutes) * 60000;
+        save();
+      } else if (body.action === 'off') {
+        db.dndUntil = 0;
+        save();
+      }
+      const until = Number(db.dndUntil) || 0;
+      return { active: until > nowMs, until: until > nowMs ? until : 0 };
+    }
     if (op === 'letters') {
       if (body.action === 'write') return { entry: letters.write({ date: body.date ? new Date(body.date) : undefined, force: body.force === true }) };      if (body.action === 'remove') {
         letters.remove(body.id);
@@ -1881,6 +1925,9 @@ export function createHub(
     const category =
       payload.category || (payload.tag === 'break' ? 'break' : payload.tag === 'dream' ? 'insight' : 'reminder');
     const urgency = payload.urgency ?? (category === 'break' || category === 'insight' ? 1 : 2);
+    const nowMs = clock ? +clock() : Date.now();
+    if (urgency < 3 && Number(db.dndUntil) > nowMs)
+      return Promise.resolve({ sent: 0, pruned: 0, failed: 0, ntfy: false, skipped: 'dnd' });
     if (urgency < 3 && !pallas.gate().allow)
       return Promise.resolve({ sent: 0, pruned: 0, failed: 0, ntfy: false, skipped: 'tired' });
     const gate = governor.allow({ category, urgency });
