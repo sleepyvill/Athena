@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, chmodSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, renameSync, chmodSync } from 'node:fs';
 import { createAgenda } from './agenda.js';
 import { createRelay } from './relay.js';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
@@ -31,6 +31,9 @@ import { createDreams } from './dream.js';
 import { createAmbient } from './ambient.js';
 import { createMcpClient } from './mcpclient.js';
 import { createGovernor } from './governor.js';
+import { parseTeachCommand, slugFor, compileTeachCalls } from './teach.js';
+import { createAcorns } from './acorns.js';
+import { skyLine } from './sky.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -103,6 +106,7 @@ export function createHub(
   const speakers = createSpeakers({ db, save, clock });
   const push = createPush({ db, save, dir: directory, clock: clock ? () => clock() : () => new Date() });
   const governor = createGovernor({ db, save, clock: clock ? () => clock() : () => new Date() });
+  const acorns = createAcorns({ db, save, clock });
   const mcpClient = createMcpClient({ file: join(directory, 'mcp-client.json'), clock: clock ? () => clock() : () => new Date() });
   const journal = createJournal(join(directory, 'athena.db'), { clock: clock ? () => clock() : () => new Date() });
   const dreams = createDreams({ db, save, clock });
@@ -316,6 +320,13 @@ export function createHub(
             ambient: ambient?.status() || { running: false, count: 0 },
             mcpServers: mcpClient.listServers(),
             proactive: governor.state(),
+            acorns: acorns.list(),
+            sky: (() => {
+              const cfg = weather.config();
+              if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
+              const now = clock ? clock() : new Date();
+              return skyLine(now, { lat: cfg.lat, lon: cfg.lon, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+            })(),
             dictation: (() => {
               const c = desktopCaps();
               return {
@@ -804,6 +815,41 @@ export function createHub(
       if (habits.length) bits.push(habits.join(', '));
       return { reply: bits.length ? bits.join('; ') + '.' : 'No check-in or habits logged yet today.' };
     }
+    const teach = await (async () => {
+      if (id !== 'owner' || !planner) return null;
+      const parsed = parseTeachCommand(simple);
+      if (!parsed) return null;
+      const planned = await planner(parsed.actions, { capabilities: plannerCapabilities() }).catch(() => null);
+      const compiled = compileTeachCalls(planned?.calls || []);
+      if (!compiled.steps.length)
+        return { reply: 'I could not turn that into steps. Try naming a device, volume, app, routine or timer.' };
+      const existing = skills.map((s) => s.slug);
+      const slug = slugFor(parsed.normalizedPhrase || parsed.name, existing);
+      const manifest = { name: parsed.name, phrases: [parsed.normalizedPhrase], scopes: compiled.scopes, steps: compiled.steps };
+      const folder = join(skillDir, slug);
+      try {
+        mkdirSync(folder, { recursive: true, mode: 0o700 });
+        writeFileSync(join(folder, 'skill.json'), JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600 });
+      } catch {
+        return { reply: 'I could not save that routine on disk.' };
+      }
+      await reloadSkills();
+      const saved = skills.find((s) => s.slug === slug);
+      if (!saved?.valid) {
+        try {
+          rmSync(folder, { recursive: true, force: true });
+        } catch {}
+        await reloadSkills();
+        return {
+          reply: 'That routine was not valid: ' + (saved?.errors?.slice(0, 2).join(' ') || 'unknown step.')
+        };
+      }
+      save();
+      return {
+        reply: 'Taught “' + saved.name + '”. Say “' + parsed.phrase + '” to run it. Review it in Settings → Skills.'
+      };
+    })();
+    if (teach) return teach;
     const feedAdd = simple.match(/^(?:add|follow) (?:the )?(?:feed|rss) (https?:\/\/\S+)$/i);
     if (feedAdd) {
       try {
@@ -829,6 +875,44 @@ export function createHub(
       return {
         reply: hits.length ? hits.map((h) => h.title + ' — ' + h.feed).join(' · ').slice(0, 480) + '.' : 'Nothing in your feeds matches that.'
       };
+    }
+    if (/^(?:what(?:'s| is) in the sky(?: tonight)?|sky tonight|what(?:'s| is) the moon(?: like)?|night watch|evening sky)[?.!]*$/i.test(simple)) {
+      const cfg = weather.config();
+      if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon))
+        return { reply: 'Set a weather location in Settings first so I can read the sky from where you are.' };
+      const now = clock ? clock() : new Date();
+      const line = skyLine(now, { lat: cfg.lat, lon: cfg.lon, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      return { reply: line || 'The sky is being uncooperative tonight.' };
+    }
+    const openedAcorn = id === 'owner' && !linked ? acorns.phrase(simple) : null;
+    if (openedAcorn) {
+      const dug = acorns.dig(openedAcorn.id);
+      return { reply: 'An acorn opened: “' + dug.text + '”' };
+    }
+    if (/^(?:what did i bury|buried acorns|my acorns)[?.!]*$/i.test(simple)) {
+      const list = acorns.list();
+      if (!list.length) return { reply: 'Nothing buried. The soil is empty.' };
+      const ready = list.filter((a) => a.state === 'released' || (a.state === 'buried' && a.condition?.type === 'date' && a.condition.at <= (clock ? +clock() : Date.now())));
+      const due = acorns.due();
+      return {
+        reply:
+          'Buried: ' + list.length + ' acorn' + (list.length === 1 ? '' : 's') + '. ' +
+          (due.length
+            ? 'Ready to dig: ' + due.map((d) => d.text).join(' · ') + '.'
+            : ready.length
+              ? 'One is ready to dig.'
+              : 'None are ready yet.')
+      };
+    }
+    const buryDays = simple.match(/^bury (?:this |a note )?(?:[:,]?\s*)?(.+?)\s+for\s+(\d{1,3})\s+days?[.!]*$/i);
+    if (buryDays) {
+      const acorn = acorns.bury(buryDays[1], { type: 'days', days: Number(buryDays[2]) });
+      return { reply: 'Buried. It surfaces in ' + buryDays[2] + ' days.' };
+    }
+    const buryPhrase = simple.match(/^bury (?:this |a note )?(?:[:,]?\s*)?(.+?)\s+until i say\s+["'“]?(.+?)["'”]?[.!]*$/i);
+    if (buryPhrase) {
+      acorns.bury(buryPhrase[1], { type: 'phrase', phrase: buryPhrase[2] });
+      return { reply: 'Buried. Say “' + buryPhrase[2] + '” when it is time.' };
     }
     const wx = await weather.answer(simple);
     if (wx) return { reply: wx };
@@ -918,6 +1002,15 @@ export function createHub(
         let text = agenda.briefing(id);
         if (id === 'owner') {
           const extra = [calendar.briefLine(), weather.briefLine(), loops.briefLine(), feeds.digestLine()].filter(Boolean);
+          const when = clock ? clock() : new Date();
+          const hour = when.getHours();
+          if (hour >= 17 || hour < 5) {
+            const cfg = weather.config();
+            if (Number.isFinite(cfg.lat) && Number.isFinite(cfg.lon)) {
+              const line = skyLine(when, { lat: cfg.lat, lon: cfg.lon, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+              if (line) extra.push('Tonight: ' + line);
+            }
+          }
           if (extra.length) text += ' ' + extra.join(' ');
         }
         return { reply: text };
@@ -1030,6 +1123,7 @@ export function createHub(
     if (op === 'loops') {
       if (body.action === 'add') loops.add(body.text);
       else loops.change(body.id, body);
+      acorns.checkLoops();
       save();
       return state(id);
     }
@@ -1117,6 +1211,21 @@ export function createHub(
       throw new InputError('Unknown timeline action.');
     }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
+    if (op === 'acorns') {
+      if (body.action === 'bury') {
+        const condition = body.condition || (body.days !== undefined ? { type: 'days', days: Number(body.days) } : { type: 'days', days: 1 });
+        return { acorn: acorns.bury(String(body.text || ''), condition) };
+      }
+      if (body.action === 'dig') return acorns.dig(body.id);
+      if (body.action === 'due') return { released: acorns.due() };
+      if (body.action === 'phrase') return { released: acorns.phrase(String(body.text || '')) };
+      if (body.action === 'checkLoops') return { released: acorns.checkLoops() };
+      if (body.action === 'remove') {
+        acorns.remove(body.id);
+        return state(id);
+      }
+      return { acorns: acorns.list() };
+    }
     if (op === 'proactive') {
       if (body.action === 'configure') return governor.configure(body);
       if (body.action === 'outcome') return governor.record(body.id, body.outcome);

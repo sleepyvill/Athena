@@ -695,3 +695,67 @@ test('watchtower governor gates proactive pushes and exposes state', async (t) =
   const outcome = await hub.handle('owner', 'proactive', { action: 'outcome', id: 'missing', outcome: 'ignored' });
   assert.equal(outcome, null);
 });
+
+test('teach Athena: compile a spoken routine into a Skill Card and run it', async (t) => {
+  const dir = temp(t);
+  const hub = createHub(dir, '', {
+    planner: async () => ({
+      calls: [
+        { do: 'agenda.timer', minutes: 5, title: 'Wind down' },
+        { do: 'agenda.timer', minutes: 1, title: 'Tea' }
+      ]
+    })
+  });
+  const taught = await hub.handle('owner', 'ask', {
+    text: "teach yourself a routine called wind down: when I say wind down, start a five minute timer and a tea timer"
+  });
+  assert.match(taught.reply, /Taught “wind down”/i);
+  const state = await hub.handle('owner', 'state', {});
+  const skill = state.skills.find((s) => s.slug === 'wind-down');
+  assert.ok(skill && skill.valid);
+  assert.equal(skill.phrases[0], 'wind down');
+  const run = await hub.handle('owner', 'ask', { text: 'wind down' });
+  assert.match(run.reply, /Done: start 5 minute timer Wind down/);
+  assert.equal((await hub.handle('owner', 'state', {})).agenda.some((x) => x.title === 'Wind down'), true);
+});
+
+test('buried acorns through hub: hide, release by date/phrase, dig', async (t) => {
+  const dir = temp(t);
+  let when = new Date(2026, 11, 27, 10, 0);
+  const hub = createHub(dir, '', { clock: () => when });
+  const buried = await hub.handle('owner', 'acorns', { action: 'bury', text: 'The telescope key is in the blue drawer', days: 2 });
+  assert.ok(buried.acorn.id);
+  let state = await hub.handle('owner', 'state', {});
+  assert.equal(state.acorns.length, 1);
+  assert.equal(state.acorns[0].text, undefined, 'sealed acorn text is hidden');
+  const early = await hub.handle('owner', 'ask', { text: 'what did i bury' });
+  assert.match(early.reply, /Buried: 1 acorn/);
+  when = new Date(2026, 11, 29, 10, 30);
+  const due = await hub.handle('owner', 'ask', { text: 'what did i bury' });
+  assert.match(due.reply, /Ready to dig: The telescope key/);
+  const dug = await hub.handle('owner', 'acorns', { action: 'dig', id: buried.acorn.id });
+  assert.match(dug.text, /blue drawer/);
+  const phrase = await hub.handle('owner', 'ask', { text: 'bury remember the password hint until i say open sesame' });
+  assert.match(phrase.reply, /Buried/);
+  const opened = await hub.handle('owner', 'ask', { text: 'open sesame' });
+  assert.match(opened.reply, /An acorn opened: “remember the password hint”/);
+});
+
+test('nightwatch sky through hub: state, voice and evening brief', async (t) => {
+  const dir = temp(t);
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const u = String(url);
+    if (u.includes('geocoding-api'))
+      return Response.json({ results: [{ name: 'Lagos', country_code: 'NG', latitude: 6.45, longitude: 3.39 }] });
+    if (u.includes('api.open-meteo.com')) return Response.json(weatherPayload);
+    return new Response('no', { status: 404 });
+  });
+  const hub = createHub(dir, '', { clock: () => new Date(2026, 11, 27, 20, 0) });
+  await hub.handle('owner', 'weather', { action: 'setPlace', place: 'Lagos' });
+  const state = await hub.handle('owner', 'state', {});
+  assert.match(state.sky, /lit; sunset|sunrise|New Moon|Crescent|Quarter|Gibbous|Full Moon/i);
+  const voice = await hub.handle('owner', 'ask', { text: "what's in the sky tonight" });
+  assert.equal(voice.reply, state.sky);
+  const brief = await hub.handle('owner', 'agenda', { action: 'brief', solo: false });
+  assert.match(brief.reply, /Tonight: /);
+});

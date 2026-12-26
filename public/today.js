@@ -209,6 +209,7 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
      <div id="dayItems"></div>
      <div id="loopList"></div>
      <div id="journalCard"></div>
+     <div id="acornList"></div>
      <div id="dayTips"><strong>${icon('mic')}Try saying</strong>
        <p>“Remind me in ten minutes to stretch.”<br>“Add reading to my list.”<br>“Start a timer for five minutes.”</p>
        <small>Keep Athena running on your PC. Open this chat on your phone to see alerts.</small></div>
@@ -431,6 +432,25 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
               : '');
         }
       }
+      const acornBox = $('#acornList');
+      if (acornBox) {
+        const acorns = (data.acorns || []).filter((a) => a.state !== 'opened');
+        const describeAcorn = (c = {}) => {
+          if (c.type === 'date') return 'until ' + new Date(c.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+          if (c.type === 'phrase') return 'when you say “' + c.phrase + '”';
+          if (c.type === 'loop') return 'when “' + c.keyword + '” closes';
+          return 'sealed';
+        };
+        acornBox.innerHTML = acorns.length
+          ? heading('Acorns', acorns.length) +
+            acorns
+              .map(
+                (a) =>
+                  `<div class="entry acorn ${a.state}"><div class="entryLine"><div><strong>${a.state === 'released' ? esc(a.preview || 'Ready to dig') : '🔒 Sealed acorn'}</strong><small>${esc(describeAcorn(a.condition))}</small></div>${a.state === 'released' ? `<button type="button" data-acorn="${esc(a.id)}">Dig</button>` : ''}</div></div>`
+              )
+              .join('')
+          : '';
+      }
       if (expanded) {
         const el = list.querySelector('[data-id="' + expanded + '"] .options');
         if (el) el.hidden = false;
@@ -447,6 +467,12 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
       if (b.dataset.jnote) {
         const text = $('#jNote')?.value || '';
         request('journal', { action: 'note', text }).then(() => { notify('Saved.'); return refresh(true); }).catch((err) => notify(err.message));
+        return;
+      }
+      if (b.dataset.acorn) {
+        request('acorns', { action: 'dig', id: b.dataset.acorn })
+          .then((res) => { if (res?.text) notify(res.text); return refresh(true); })
+          .catch((err) => notify(err.message));
         return;
       }
       if (b.dataset.habit) {
