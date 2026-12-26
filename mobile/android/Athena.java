@@ -135,7 +135,7 @@ public final class Athena extends Activity {
             return insets;
         });
         WebSettings s = web.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " AthenaCompanion/1.5");
+        s.setUserAgentString(s.getUserAgentString() + " AthenaCompanion/1.6");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
