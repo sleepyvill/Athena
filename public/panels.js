@@ -399,7 +399,13 @@ export function renderPanel(name, s, ui) {
         }</div>
         <label for="aliasFrom">When speech sounds like</label><input id="aliasFrom" maxlength="80" placeholder="new york">
         <label for="aliasTo">Replace with</label><input id="aliasTo" maxlength="80" placeholder="New York City">
-        <button type="button" id="addAlias" class="wide">${icon('plus')} Add alias</button>`
+        <button type="button" id="addAlias" class="wide">${icon('plus')} Add alias</button>
+        <h3>Home Assistant discovery</h3>
+        <p>Reads entity names once from <code>/api/states</code> with your token. Nothing is saved until you choose Add.</p>
+        <label for="haUrl">Home Assistant URL</label><input id="haUrl" maxlength="300" placeholder="http://192.168.1.20:8123">
+        <label for="haToken">Long-lived token</label><input id="haToken" type="password" autocomplete="off">
+        <button type="button" id="discoverHa" class="wide">${icon('search')} Discover lights &amp; switches</button>
+        <div id="haResults"></div>`
           : ''
       }
       <h3>Animation</h3>
@@ -641,6 +647,31 @@ export function renderPanel(name, s, ui) {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
         notify('Exported ' + result.count + ' receipts · sha256 ' + result.sha256.slice(0, 12) + '…');
+      });
+      let haCache = { url: '', token: '', entities: [] };
+      click('#discoverHa', async () => {
+        const url = $('#haUrl').value.trim();
+        const token = $('#haToken').value.trim();
+        if (!url || !token) throw new Error('Enter the Home Assistant URL and token.');
+        const res = await request('ha', { action: 'discover', url, token });
+        haCache = { url, token, entities: res.entities || [] };
+        const box = $('#haResults');
+        box.innerHTML = haCache.entities.length
+          ? haCache.entities
+              .slice(0, 30)
+              .map(
+                (e, i) =>
+                  `<div class="row"><div><strong>${escape(e.name)}</strong><small>${escape(e.entity_id)} · ${escape(e.state)}</small></div><button type="button" data-addha="${i}">Add</button></div>`
+              )
+              .join('')
+          : '<p>No lights, switches or input booleans found.</p>';
+        for (const b of box.querySelectorAll('[data-addha]'))
+          b.onclick = run(async () => {
+            const e = haCache.entities[Number(b.dataset.addha)];
+            await request('add', { name: e.name, type: 'home', url: haCache.url, token: haCache.token, entity: e.entity_id });
+            await refresh(true);
+            notify('Added ' + e.name + '.');
+          });
       });
       click('#addAlias', async () => {
         const from = $('#aliasFrom').value.trim();

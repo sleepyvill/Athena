@@ -46,6 +46,7 @@ import { ingestFolder } from './docs.js';
 import { createVault } from './vault.js';
 import { summarizeReceipts, exportReceipts, formatReceiptsSummary } from './receipts.js';
 import { createAliases } from './aliases.js';
+import { discoverEntities } from './ha.js';
 import { composeFocusReceipt, focusFacts } from './focus.js';
 
 const token = () => randomBytes(32).toString('hex');
@@ -1696,6 +1697,13 @@ export function createHub(
         return { ...report, inbox: capture().count({ space: 'shared' }) };
       }
       throw new InputError('Unknown docs action.');
+    }
+    if (op === 'ha') {
+      if (body.action !== 'discover') throw new InputError('Unknown ha action.');
+      const entities = await discoverEntities({ url: body.url, token: body.token }).catch((e) => {
+        throw new InputError(e.message || 'Home Assistant discovery failed.');
+      });
+      return { entities };
     }
     if (op === 'aliases') {
       try {
