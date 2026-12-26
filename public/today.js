@@ -177,7 +177,8 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
       JSON.stringify(data.loops) !== JSON.stringify(state?.loops) ||
       JSON.stringify(data.weather) !== JSON.stringify(state?.weather) ||
       JSON.stringify(data.journal) !== JSON.stringify(state?.journal) ||
-      JSON.stringify(data.dream) !== JSON.stringify(state?.dream);
+      JSON.stringify(data.dream) !== JSON.stringify(state?.dream) ||
+      JSON.stringify(data.letter) !== JSON.stringify(state?.letter);
     if (data?.solo !== state?.solo) previousDue = undefined;
     data = state;
     if (changed || !tick) pulse(changed);
@@ -429,6 +430,9 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
             `<button type="button" class="wide" data-habitadd="1">${icon('plus')} Add habit</button>` +
             (dream
               ? `<div class="dreamPage"><strong>Pallas's notebook · ${esc(dream.date)}</strong><p>${esc(dream.text)}</p></div>`
+              : '') +
+            (data.letter
+              ? `<div class="dreamPage"><strong>Pallas's letter · week of ${esc(data.letter.week)}</strong><p>${esc(data.letter.text)}</p></div>`
               : '');
         }
       }

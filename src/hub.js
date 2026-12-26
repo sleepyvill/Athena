@@ -39,6 +39,7 @@ import { searchMemory, formatMemorySearch } from './memorysearch.js';
 import { composeStandup } from './standup.js';
 import { createAlmanac } from './almanac.js';
 import { createWatchwords } from './watchwords.js';
+import { createLetters } from './letter.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -116,6 +117,18 @@ export function createHub(
   const pallas = createPallas({ db, save, clock });
   const almanac = createAlmanac({ db, save, clock });
   const watchwords = createWatchwords({ db, save, clock });
+  const letters = createLetters({ db, save, clock });
+  let letterTimer;
+  letterTimer = setInterval(() => {
+    const now = clock ? clock() : new Date();
+    if (!letters.shouldWrite(now)) return;
+    const entry = letters.write({ date: now });
+    if (entry) {
+      save();
+      pushNotify({ title: 'Athena · Weekly letter', body: 'This week’s letter is ready in Today.', tag: 'dream' }).catch(() => {});
+    }
+  }, 15 * 60000);
+  letterTimer.unref?.();
   function scanWatchwords(text) {
     const hits = watchwords.check(text);
     for (const hit of hits) {
@@ -371,6 +384,8 @@ export function createHub(
             })(),
             watchwords: watchwords.list(),
             watchHits: watchwords.hits({ limit: 5 }),
+            letter: letters.latest(),
+            letters: letters.list({ limit: 6 }),
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -964,6 +979,14 @@ export function createHub(
           : 'The house is quiet. Turn on House Almanac in Settings to collect notes from Home Assistant devices.'
       };
     }
+    if (/^(?:read me (?:your )?(?:weekly )?letter|your weekly letter|weekly letter|read (?:me )?the letter)[?.!]*$/i.test(simple)) {
+      const letter = letters.latest();
+      return {
+        reply: letter
+          ? letter.text
+          : 'I haven’t written a letter yet. I write one on Sunday evening after a week with some activity.'
+      };
+    }
     if (/^(?:how are you feeling|how is pallas|pallas energy|your energy)[?.!]*$/i.test(simple)) {
       const mood = pallas.state();
       return {
@@ -1339,6 +1362,15 @@ export function createHub(
       throw new InputError('Unknown timeline action.');
     }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
+    if (op === 'letters') {
+      if (body.action === 'write') return { entry: letters.write({ date: body.date ? new Date(body.date) : undefined, force: body.force === true }) };
+      if (body.action === 'remove') {
+        letters.remove(body.id);
+        return state(id);
+      }
+      if (body.action === 'list') return { letters: letters.list({ limit: body.limit || 12 }) };
+      return { letter: letters.latest(), letters: letters.list({ limit: 12 }) };
+    }
     if (op === 'watchwords') {
       if (body.action === 'add') return { item: watchwords.add(body.keyword), state: state(id) };
       if (body.action === 'remove') {
@@ -1704,6 +1736,7 @@ export function createHub(
     dreams,
     pallas,
     almanac,
+    letters,
     checkAlmanac,
     configureAmbient,
     stopAmbient() {
