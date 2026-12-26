@@ -386,6 +386,7 @@ export function createHub(
             watchHits: watchwords.hits({ limit: 5 }),
             letter: letters.latest(),
             letters: letters.list({ limit: 6 }),
+            lastAction: db.lastAction || null,
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -679,7 +680,7 @@ export function createHub(
       if (mode === 'ask' && !askScope) askScope = s.scope;
       if (!firstScope) firstScope = s.scope;
     }
-    return dispatch(id, {
+    const result = await dispatch(id, {
       scope: askScope || firstScope,
       forceAsk: !!askScope,
       noWrap: true,
@@ -688,6 +689,11 @@ export function createHub(
       phrase: steps.map((s) => s.label).join(' '),
       execute: () => executeSteps(id, steps, 'plan')
     });
+    if (id === 'owner' && !result.approval) {
+      db.lastAction = { kind: 'plan', calls, at: clock ? +clock() : Date.now() };
+      save();
+    }
+    return result;
   }
   async function ask(id, body, linked) {
     const text = body.text?.trim();
@@ -881,6 +887,21 @@ export function createHub(
       if (habits.length) bits.push(habits.join(', '));
       return { reply: bits.length ? bits.join('; ') + '.' : 'No check-in or habits logged yet today.' };
     }
+    if (/^(?:do (?:that|it) again|repeat (?:that|it)(?: action)?|do that once more|again)[.!]*$/i.test(simple)) {
+      const last = db.lastAction;
+      if (!last) return { reply: 'Nothing to repeat yet.' };
+      if (last.kind === 'skill') {
+        const sk = skills.find((s) => s.valid && s.slug === last.slug);
+        if (!sk) return { reply: 'That skill is no longer available.' };
+        return dispatch(id, skillCommand(sk, id));
+      }
+      if (last.kind === 'plan') return runPlan(id, last.calls);
+      if (last.kind === 'route') {
+        const cmd = await route(last.text, visibleDevices(id), id === 'owner' ? routines : []);
+        if (cmd && !cmd.reply) return dispatch(id, cmd);
+      }
+      return { reply: 'That action cannot be repeated.' };
+    }
     const teach = await (async () => {
       if (id !== 'owner' || !planner) return null;
       const parsed = parseTeachCommand(simple);
@@ -1070,10 +1091,24 @@ export function createHub(
     const cal = await calendar.answer(simple);
     if (cal) return { reply: cal };
     const cmd = await route(text, visibleDevices(id), id === 'owner' ? routines : []);
-    if (cmd) return dispatch(id, cmd);
+    if (cmd) {
+      const out = await dispatch(id, cmd);
+      if (id === 'owner' && !out.approval && !cmd.reply) {
+        db.lastAction = { kind: 'route', text: simple, at: clock ? +clock() : Date.now() };
+        save();
+      }
+      return out;
+    }
     await skillsReady;
     const skill = matchSkill(skills, simple);
-    if (skill) return dispatch(id, skillCommand(skill, id));
+    if (skill) {
+      const out = await dispatch(id, skillCommand(skill, id));
+      if (id === 'owner' && !out.approval) {
+        db.lastAction = { kind: 'skill', slug: skill.slug, at: clock ? +clock() : Date.now() };
+        save();
+      }
+      return out;
+    }
     let plannerAttempted = false;
     if (planner && looksLikeAction(simple)) {
       const planned = await planner(text, {

@@ -778,3 +778,24 @@ test('watchwords through hub: watch for phrase on screen captions and fire once'
   const what = await hub.handle('owner', 'ask', { text: 'what are you watching for' });
   assert.match(what.reply, /No watchwords/);
 });
+
+test('repeat last action: do that again replays the last skill run', async (t) => {
+  const dir = temp(t);
+  const hub = createHub(dir, '', {
+    planner: async () => ({ calls: [{ do: 'agenda.timer', minutes: 3, title: 'Tea' }] })
+  });
+  const taught = await hub.handle('owner', 'ask', {
+    text: 'teach yourself a routine called tea time: when I say tea time, start a three minute timer'
+  });
+  assert.match(taught.reply, /Taught/i);
+  const first = await hub.handle('owner', 'ask', { text: 'tea time' });
+  assert.match(first.reply, /Done:/);
+  let state = await hub.handle('owner', 'state', {});
+  assert.equal(state.lastAction.kind, 'skill');
+  assert.equal(state.agenda.filter((a) => a.title === 'Timer' || a.title === 'Tea').length, 1);
+  const again = await hub.handle('owner', 'ask', { text: 'do that again' });
+  assert.match(again.reply, /Done:/);
+  state = await hub.handle('owner', 'state', {});
+  assert.equal(state.agenda.length, 2);
+  assert.equal((await hub.handle('phone', 'ask', { text: 'do that again' }).catch(() => null)), null);
+});
