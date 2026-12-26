@@ -30,6 +30,7 @@ import { createJournal } from './journal.js';
 import { createDreams } from './dream.js';
 import { createAmbient } from './ambient.js';
 import { createMcpClient } from './mcpclient.js';
+import { createGovernor } from './governor.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -101,6 +102,7 @@ export function createHub(
   const loops = createLoops(db, save, clock);
   const speakers = createSpeakers({ db, save, clock });
   const push = createPush({ db, save, dir: directory, clock: clock ? () => clock() : () => new Date() });
+  const governor = createGovernor({ db, save, clock: clock ? () => clock() : () => new Date() });
   const mcpClient = createMcpClient({ file: join(directory, 'mcp-client.json'), clock: clock ? () => clock() : () => new Date() });
   const journal = createJournal(join(directory, 'athena.db'), { clock: clock ? () => clock() : () => new Date() });
   const dreams = createDreams({ db, save, clock });
@@ -313,6 +315,7 @@ export function createHub(
             dreamCount: dreams.list({ limit: 60 }).length,
             ambient: ambient?.status() || { running: false, count: 0 },
             mcpServers: mcpClient.listServers(),
+            proactive: governor.state(),
             dictation: (() => {
               const c = desktopCaps();
               return {
@@ -1114,6 +1117,11 @@ export function createHub(
       throw new InputError('Unknown timeline action.');
     }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
+    if (op === 'proactive') {
+      if (body.action === 'configure') return governor.configure(body);
+      if (body.action === 'outcome') return governor.record(body.id, body.outcome);
+      return governor.state();
+    }
     if (op === 'mcpClient') {
       if (body.action === 'add') return { server: mcpClient.addServer({ name: body.name, url: body.url, token: body.token }), state: state(id) };
       if (body.action === 'remove') {
@@ -1420,6 +1428,11 @@ export function createHub(
     },
     checkDreams,
     pushNotify(payload) {
+      const category =
+        payload.category || (payload.tag === 'break' ? 'break' : payload.tag === 'dream' ? 'insight' : 'reminder');
+      const urgency = payload.urgency ?? (category === 'break' || category === 'insight' ? 1 : 2);
+      const gate = governor.allow({ category, urgency });
+      if (!gate.allow) return Promise.resolve({ sent: 0, pruned: 0, failed: 0, ntfy: false, skipped: gate.reason });
       return push.notify(payload).catch(() => ({ sent: 0, pruned: 0, failed: 0, ntfy: false }));
     },
     checkSkillSchedules,

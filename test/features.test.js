@@ -676,3 +676,22 @@ test('MCP client through hub: add, list, validate, remove', async (t) => {
   const removed = await hub.handle('owner', 'mcpClient', { action: 'remove', id: added.server.id });
   assert.equal(removed.mcpServers.length, 0);
 });
+
+test('watchtower governor gates proactive pushes and exposes state', async (t) => {
+  const dir = temp(t);
+  let when = new Date(2026, 11, 27, 23, 0);
+  const hub = createHub(dir, '', { clock: () => when });
+  const quiet = await hub.pushNotify({ title: 'D', body: 'Insight', tag: 'dream' });
+  assert.equal(quiet.skipped, 'quiet');
+  const state = await hub.handle('owner', 'state', {});
+  assert.equal(state.proactive.quietNow, true);
+  await hub.handle('owner', 'proactive', { action: 'configure', budget: { insight: 1 }, minGapMin: 0 });
+  when = new Date(2026, 11, 28, 9, 0);
+  const first = await hub.pushNotify({ title: 'D', body: 'Insight', tag: 'dream' });
+  assert.equal(first.skipped, undefined, 'first insight allowed');
+  when = new Date(2026, 11, 28, 9, 5);
+  const second = await hub.pushNotify({ title: 'D', body: 'Insight', tag: 'dream' });
+  assert.equal(second.skipped, 'budget');
+  const outcome = await hub.handle('owner', 'proactive', { action: 'outcome', id: 'missing', outcome: 'ignored' });
+  assert.equal(outcome, null);
+});
