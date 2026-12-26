@@ -124,4 +124,13 @@ Base: 3e3329c (v1.8.0)
   - SHIPPED `75a5a1e`: new `src/hostops.js` `createHostOps({db,save,clock,state,capture,clipboard,aliases,vault,letters,acorns,watchwords,governor,pallas,almanac,checkAlmanac})` handles 16 owner-only op groups (receipts, clipboard, timeline, docs, ha, aliases, vault, focus, dnd, letters, watchwords, almanac, memorySearch, pallas, acorns, proactive) returning `undefined` when unhandled; hub delegates once after owner check, keeps mcpInfo. `git diff --stat`: hub.js +20/−150 lines. All 233 tests pass without changes; browser suite, UI smoke, walkthrough, live check pass (host restarted, `/` 200, 0 errors).
 - Verdict: SHIPPED phase 1 refactor. Next: Cycle 15 — #21 vault auto-mirror or #24 `ask` CLI.
 
-## Cycle 15 — pending
+## Cycle 15 — `npm run ask` CLI client (#24)
+
+- 06:10–06:15:40+08:00:
+  - Debate #24: Builder — terminal/scripting and quick ask without browser; Skeptic — key handling, accidental approvals from scripts; Judge — SHIP reading `.local/owner.key` only (overridable via `ATHENA_LOCAL_DIR`), no key printing, approval requires explicit `--allow` (otherwise print label + exit 3).
+  - SHIPPED `d79ffb8`: `src/askcli.js` `buildAskRequest`/`askHost` (POST ask, error mapping, ticket confirm only with allow, exit codes 0/1/3), `scripts/ask.js` CLI (`--json`, `--allow`, `--help`), package script `ask`. Tests: `test/askcli.test.js` unit flows (reply/approval/confirm/error/bad key) + real-server e2e via async spawn (fixed an initial test deadlock: `spawnSync` blocked the same-process server event loop → switched to async `spawn`). **235/235 tests**, browser suite, UI smoke pass.
+  - Live host background process confirmed (`shell background`), `/` 200; `node scripts/ask.js "what time is it"` → `It's 6:15 AM.`; `--json` returned `{kind:'reply',...}`; live-check clean.
+  - Queue #24 shipped; added #26 PWA Web Share Target idea; strong queued count stays 5 (#21,#22,#23,#25,#26).
+- Verdict: SHIPPED. Next: Cycle 16 — #21 opt-in vault auto-mirror or #25 device groups.
+
+## Cycle 16 — pending
