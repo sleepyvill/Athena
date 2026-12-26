@@ -910,3 +910,42 @@ test('quiet mode (DND): voice, state, push gating, critical bypass, off', async 
   assert.equal((await hub.handle('owner', 'dnd', { action: 'off' })).active, false);
   await assert.rejects(() => hub.handle('owner', 'dnd', { action: 'on', minutes: 9999 }), /1 minute to 24 hours/);
 });
+
+test('server hardening: MCP timing-safe auth and strict extension origins', async (t) => {
+  const dir = temp(t);
+  const hub = createHub(dir);
+  const http = await import('node:http');
+  const { handler } = await import('../src/server.js');
+  const server = http.createServer(handler(hub));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const wrong = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + '0'.repeat(64) },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+  });
+  assert.equal(wrong.status, 401);
+  const goodExt = await fetch(base + '/api/state', {
+    method: 'POST',
+    headers: {
+      origin: 'chrome-extension://' + 'a'.repeat(32),
+      'x-athena': '1',
+      authorization: 'Bearer ' + hub.ownerKey,
+      'content-type': 'application/json'
+    },
+    body: '{}'
+  });
+  assert.equal(goodExt.status, 200);
+  const badExt = await fetch(base + '/api/state', {
+    method: 'POST',
+    headers: {
+      origin: 'chrome-extension://short',
+      'x-athena': '1',
+      authorization: 'Bearer ' + hub.ownerKey,
+      'content-type': 'application/json'
+    },
+    body: '{}'
+  });
+  assert.equal(badExt.status, 403);
+});

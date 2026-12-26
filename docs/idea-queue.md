@@ -6,11 +6,11 @@ Status key: queued / debated / building / shipped / killed. Only strong ideas st
 |---|---|---|---|---|
 | 1 | Real-user Playwright walkthrough across Today, Inbox, Settings, Insights, Journal, Talk | (c) walkthrough | queued | find friction + console/404 defects |
 | 2 | Extract hub.js monolith into intent/ops modules without behavior change | (d) debt | queued | hub >2300 lines; split respond intents, ops router, brief/away |
-| 3 | Planner reliability: strict JSON retry + fixture test against local chat path | (d) weakness | queued | real Qwen JSON unverified; add validation + fallback |
+| 3 | Planner reliability: strict JSON retry + fixture test against local chat path | (d) weakness | shipped | validated live local Qwen planner multi-call + chat null; parser works |
 | 4 | MCP client tools as planner capabilities (explicit allowlist) | (a) external / integration | queued | only voice `mcp call` today |
 | 5 | Focus mode companion: distraction-aware focus session receipt | (b) original | queued | use timeline captions + task completions |
 | 6 | Acorns + watchwords UI management in Today/Settings | (c) UX | queued | voice/API only currently for watchwords; acorns minimal |
 | 7 | Quiet-hours schedule for watchword/push categories + DND toggle | (b) original | shipped | manual DND shipped cycle 1; watchword push uses urgency 3 bypass by design |
 | 8 | Weekly "constellation ledger": visual map of week topics from dreams/learning | (b) original | queued | creative, may be filler; debate |
 | 9 | Signed action receipts export / audit download | (d) security | queued | receipts ring exists; export tool |
-| 10 | `npm audit` + dependency review + security hardening pass | (d) security | queued | baseline check |
+| 10 | `npm audit` + dependency review + security hardening pass | (d) security | shipped | 0 vulns; timing-safe MCP auth + strict extension origins shipped cycle 2 |

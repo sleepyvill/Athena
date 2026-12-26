@@ -6,7 +6,7 @@ import https from 'node:https';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { data, root } from './paths.js';
 import { createHub } from './hub.js';
 import { check, InputError } from './devices.js';
@@ -94,6 +94,11 @@ function serveAsset(req, res, file, send) {
   return send(readFileSync(file), 200, types[ext]);
 }
 const proof = (key, nonce) => createHmac('sha256', key).update(nonce).digest('hex');
+const sameKey = (a, b) =>
+  typeof a === 'string' &&
+  typeof b === 'string' &&
+  a.length === b.length &&
+  timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 async function readBody(req, max) {
   const parts = [];
@@ -140,7 +145,7 @@ export function handler(
       const path = url.pathname;
       if (!remote && req.method === 'POST' && path === '/mcp') {
         const auth = req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
-        if (!auth || auth !== hub.mcpKey) return send({ error: 'Unauthorized' }, 401);
+        if (!sameKey(auth, hub.mcpKey)) return send({ error: 'Unauthorized' }, 401);
         if (req.headers.origin && req.headers.origin !== address) return send({}, 403);
         if (!/^application\/json\b/i.test(req.headers['content-type'] || ''))
           return send({ error: 'Content-Type must be application/json' }, 415);
@@ -166,7 +171,9 @@ export function handler(
         return serveAsset(req, res, assets.get(path), send);
       }
       const originHeader = req.headers.origin || '';
-      const extensionOrigin = /^(?:chrome-extension|moz-extension):\/\/[a-z0-9-]+$/i.test(originHeader);
+      const extensionOrigin = /^(?:chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f-]{36})$/i.test(
+        originHeader
+      );
       if (
         req.method !== 'POST' ||
         !path.startsWith('/api/') ||

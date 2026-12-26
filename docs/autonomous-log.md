@@ -17,4 +17,4 @@ Base: 3e3329c (v1.8.0)
 - QA: 215/215 tests pass; browser + UI smoke pass; README updated.
 - Verdict: SHIPPED. Next: Cycle 2 refactor/hardening (hub monolith extraction or planner reliability).
 
-## Cycle 2 — pending
+## Cycle 2 — hardenin
