@@ -799,3 +799,19 @@ test('repeat last action: do that again replays the last skill run', async (t) =
   assert.equal(state.agenda.length, 2);
   assert.equal((await hub.handle('phone', 'ask', { text: 'do that again' }).catch(() => null)), null);
 });
+
+test('document import through hub adds searchable inbox notes', async (t) => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const docsDir = mkdtempSync(join(tmpdir(), 'athena-docs-import-'));
+  t.after(() => rmSync(docsDir, { recursive: true, force: true }));
+  mkdirSync(join(docsDir, 'vault'), { recursive: true });
+  writeFileSync(join(docsDir, 'vault', 'launch.md'), '# Launch checklist\nShip the release and update the notes');
+  const dir = temp(t);
+  const hub = createHub(dir);
+  const report = await hub.handle('owner', 'docs', { action: 'import', path: join(docsDir, 'vault') });
+  assert.equal(report.imported, 1);
+  const voice = await hub.handle('owner', 'ask', { text: 'search notes for launch checklist' });
+  assert.match(voice.reply, /Launch checklist/);
+  await assert.rejects(() => hub.handle('owner', 'docs', { action: 'import', path: join(docsDir, 'nope') }), /does not exist/);
+});

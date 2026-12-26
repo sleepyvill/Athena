@@ -328,7 +328,12 @@ export function renderPanel(name, s, ui) {
         <label for="feedUrl">RSS or Atom URL</label><input id="feedUrl" placeholder="https://example.com/feed.xml">
         <button type="button" id="addFeedRss" class="wide">${icon('plus')} Add feed</button>
         <button type="button" id="refreshFeeds" class="wide">${icon('refresh-cw')} Refresh feeds now</button>
-        <p>Ambient capture: ${s.ambient?.running ? escape(s.ambient.count + ' keyframes saved, running') : 'off or waiting for desktop sharing'}.</p>`
+        <p>Ambient capture: ${s.ambient?.running ? escape(s.ambient.count + ' keyframes saved, running') : 'off or waiting for desktop sharing'}.</p>
+        <h3>Import notes</h3>
+        <label for="docPath">Folder of Markdown or text notes</label>
+        <input id="docPath" placeholder="~/Documents/notes" maxlength="300">
+        <button type="button" id="importDocs" class="wide">${icon('folder')} Import notes to Inbox</button>
+        <p>Imports up to 200 files (≤512 KB each, 6 folders deep), skipping hidden files, duplicates and binaries. Imported text becomes searchable in Inbox and “Search notes for …”.</p>`
           : ''
       }
       <h3>Animation</h3>
@@ -500,6 +505,13 @@ export function renderPanel(name, s, ui) {
         await refresh(true);
         open('settings');
         notify('Skills reloaded.');
+      });
+      click('#importDocs', async () => {
+        const path = $('#docPath').value.trim();
+        if (!path) throw new Error('Enter a folder path.');
+        const report = await request('docs', { action: 'import', path });
+        await refresh(true);
+        notify('Imported ' + report.imported + ' files' + (report.duplicates ? ', skipped ' + report.duplicates + ' duplicates' : '') + '.');
       });
       click('#addMcpServer', async () => {
         const name = $('#mcpName').value.trim();

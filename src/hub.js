@@ -40,6 +40,7 @@ import { composeStandup } from './standup.js';
 import { createAlmanac } from './almanac.js';
 import { createWatchwords } from './watchwords.js';
 import { createLetters } from './letter.js';
+import { ingestFolder } from './docs.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -1397,6 +1398,16 @@ export function createHub(
       throw new InputError('Unknown timeline action.');
     }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
+    if (op === 'docs') {
+      if (body.action === 'import') {
+        const report = await ingestFolder(body.path, { capture: capture(), space: 'shared' }).catch((e) => {
+          throw new InputError(e.message || 'Import failed.');
+        });
+        save();
+        return { ...report, inbox: capture().count({ space: 'shared' }) };
+      }
+      throw new InputError('Unknown docs action.');
+    }
     if (op === 'letters') {
       if (body.action === 'write') return { entry: letters.write({ date: body.date ? new Date(body.date) : undefined, force: body.force === true }) };
       if (body.action === 'remove') {

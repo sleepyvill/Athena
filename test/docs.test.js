@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createCapture } from '../src/capture.js';
+import { ingestFolder } from '../src/docs.js';
+
+test('document import: markdown/txt into inbox with dedupe and skips', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'athena-docs-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'notes', 'sub'), { recursive: true });
+  writeFileSync(join(dir, 'notes', 'telescope.md'), '# Telescope setup\nCollimate the mirror before the session.');
+  writeFileSync(join(dir, 'notes', 'sub', 'todo.txt'), 'Renew the passport and call the dentist');
+  writeFileSync(join(dir, 'notes', 'image.png'), 'not text');
+  writeFileSync(join(dir, 'notes', '.hidden.md'), '# Hidden secret');
+  const capture = createCapture(join(dir, 'athena.db'));
+  const first = await ingestFolder(join(dir, 'notes'), { capture });
+  assert.equal(first.imported, 2);
+  const results = capture.search('telescope', { space: 'shared' });
+  assert.equal(results.length, 1);
+  assert.equal(results[0].title, 'Telescope setup');
+  assert.equal(capture.search('passport', { space: 'shared' }).length, 1);
+  const second = await ingestFolder(join(dir, 'notes'), { capture });
+  assert.equal(second.imported, 0);
+  assert.equal(second.duplicates, 2);
+  await assert.rejects(() => ingestFolder(join(dir, 'missing'), { capture }), /does not exist/);
+  await assert.rejects(() => ingestFolder('', { capture }), /Enter a folder path/);
+  capture.close();
+});
