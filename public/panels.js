@@ -345,7 +345,40 @@ export function renderPanel(name, s, ui) {
         <label for="docPath">Folder of Markdown or text notes</label>
         <input id="docPath" placeholder="~/Documents/notes" maxlength="300">
         <button type="button" id="importDocs" class="wide">${icon('folder')} Import notes to Inbox</button>
-        <p>Imports up to 200 files (≤512 KB each, 6 folders deep), skipping hidden files, duplicates and binaries. Imported text becomes searchable in Inbox and “Search notes for …”.</p>`
+        <p>Imports up to 200 files (≤512 KB each, 6 folders deep), skipping hidden files, duplicates and binaries. Imported text becomes searchable in Inbox and “Search notes for …”.</p>
+        <h3>Watchwords</h3>
+        <div id="watchwordList">${
+          (s.watchwords || [])
+            .map(
+              (w) =>
+                `<div class="row">“${escape(w.keyword)}”<button type="button" data-removewatch="${escape(w.id)}" aria-label="Stop watching for ${escape(w.keyword)}">${icon('x')}</button></div>`
+            )
+            .join('') || '<p>No active watchwords.</p>'
+        }</div>
+        <p>${(s.watchHits || []).length ? 'Recent hits: ' + escape((s.watchHits || []).map((h) => h.keyword).join(', ')) : 'No watchword hits yet.'}</p>
+        <label for="watchInput">Watch screen for</label><input id="watchInput" maxlength="60" placeholder="deploy failed">
+        <button type="button" id="addWatch" class="wide">${icon('eye')} Add watchword</button>
+        <h3>Acorns</h3>
+        <div id="acornSettingsList">${
+          (s.acorns || [])
+            .filter((a) => a.state !== 'opened')
+            .map(
+              (a) =>
+                `<div class="row"><div><strong>${a.state === 'released' ? escape((a.preview || 'Ready to dig').slice(0, 80)) : 'Sealed acorn'}</strong><small>${escape(
+                  a.condition?.type === 'date'
+                    ? 'until ' + new Date(a.condition.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                    : a.condition?.type === 'phrase'
+                      ? 'when you say “' + a.condition.phrase + '”'
+                      : a.condition?.type === 'loop'
+                        ? 'when “' + a.condition.keyword + '” closes'
+                        : 'sealed'
+                )}</small></div>${a.state === 'released' ? `<button type="button" data-digacorn="${escape(a.id)}">Dig</button>` : ''}<button type="button" data-removeacorn="${escape(a.id)}" aria-label="Remove acorn">${icon('x')}</button></div>`
+            )
+            .join('') || '<p>Nothing buried.</p>'
+        }</div>
+        <label for="acornText">Acorn note</label><input id="acornText" maxlength="1000" placeholder="A note for later">
+        <label for="acornDays">Days until it surfaces</label><input id="acornDays" type="number" min="1" max="365" value="3">
+        <button type="button" id="addAcorn" class="wide">${icon('plus')} Bury acorn</button>`
           : ''
       }
       <h3>Animation</h3>
@@ -541,6 +574,41 @@ export function renderPanel(name, s, ui) {
         open('settings');
         notify('Quiet mode off.');
       });
+      click('#addWatch', async () => {
+        const keyword = $('#watchInput').value.trim();
+        if (!keyword) throw new Error('Enter a watchword.');
+        await request('watchwords', { action: 'add', keyword });
+        await refresh(true);
+        open('settings');
+        notify('Watchword added.');
+      });
+      for (const b of target.querySelectorAll('[data-removewatch]'))
+        b.onclick = run(async () => {
+          await request('watchwords', { action: 'remove', id: b.dataset.removewatch });
+          await refresh(true);
+          open('settings');
+        });
+      click('#addAcorn', async () => {
+        const text = $('#acornText').value.trim();
+        if (!text) throw new Error('Write the acorn note first.');
+        await request('acorns', { action: 'bury', text, days: Number($('#acornDays').value) || 1 });
+        await refresh(true);
+        open('settings');
+        notify('Acorn buried.');
+      });
+      for (const b of target.querySelectorAll('[data-digacorn]'))
+        b.onclick = run(async () => {
+          const result = await request('acorns', { action: 'dig', id: b.dataset.digacorn });
+          await refresh(true);
+          open('settings');
+          notify(result?.text || 'Opened.');
+        });
+      for (const b of target.querySelectorAll('[data-removeacorn]'))
+        b.onclick = run(async () => {
+          await request('acorns', { action: 'remove', id: b.dataset.removeacorn });
+          await refresh(true);
+          open('settings');
+        });
       click('#importDocs', async () => {
         const path = $('#docPath').value.trim();
         if (!path) throw new Error('Enter a folder path.');

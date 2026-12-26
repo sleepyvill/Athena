@@ -26,4 +26,10 @@ Base: 3e3329c (v1.8.0)
 - QA: 216/216 tests pass.
 - Verdict: SHIPPED hardening. Next: Cycle 3 UX (watchwords/acorns management) or feature.
 
-## Cycle 3 — pending
+## Cycle 3 — Watchwords + Acorns management UI
+
+- 05:39–05:43+08:00: Settings → Watchwords list/add/remove + recent hits; Settings → Acorns list/bury/dig/remove; Playwright walkthrough adds both through the UI (watchword-add ok, acorn-add ok) with 0 pageerrors, 0 bad responses.
+- QA: 216/216 tests, browser suite, walkthrough pass.
+- Verdict: SHIPPED. Next cycle: look at original "focus companion" or real-user friction in Learning/Insights.
+
+## Cycle 4 — pending
