@@ -89,4 +89,13 @@ Base: 3e3329c (v1.8.0)
   - Live `127.0.0.1:47831` restarted after src change; `/` 200; live-check with real `.local/owner.key` → `#status.on`, all Settings sections, 0 pageerrors, 0 bad responses.
 - Verdict: SHIPPED. Next: Cycle 11 — #18 HA entity discovery or #19 read clipboard aloud / #14 hub extraction (hardening cadence approaching).
 
-## Cycle 11 — pending
+## Cycle 11 — Home Assistant entity discovery (#18)
+
+- 05:59–06:01:40+08:00:
+  - Debate #18: Builder — manual entity/token typing is the main HA setup friction; Skeptic — untrusted JSON, token handling, oversized state lists; Judge — SHIP read-only discovery with http(s)-no-creds URL check, 8s timeout, 2MB cap, 1000-row scan/500 results, light/switch/input_boolean filter, token never echoed, only saved on explicit Add.
+  - SHIPPED `3cff74d`: `src/ha.js` `validateHaUrl` + `discoverEntities`; hub owner op `ha {action:'discover', url, token}`; Settings → Home Assistant discovery with URL/token inputs, Discover button, result rows with Add creating devices through existing validation; queue #18 shipped and new strong original idea #22 “How is the house?” added (queue back to 5: #14,#19,#20,#21,#22).
+  - Tests: `test/ha.test.js` unit (filter/sort/cap/URL/credential/401/invalid JSON/network) + hub op (entities returned, token not echoed, bad input rejected). Walkthrough Settings needles include HA/discovery/speech/vault/receipts → clean; **230/230 tests**, browser suite pass.
+  - Live host restarted after src edit; `/` 200; live-check with `.local/owner.key` clean.
+- Verdict: SHIPPED. Next: Cycle 12 — #19 read-what-I-copied (small) or #20 dynamic help / #21 vault auto-mirror / #14 hub extraction.
+
+## Cycle 12 — pending
