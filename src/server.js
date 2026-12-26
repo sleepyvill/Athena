@@ -3,11 +3,12 @@ import { maxMedia } from './relay.js';
 import http from 'node:http';
 import { gzipSync } from 'node:zlib';
 import https from 'node:https';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { data, root } from './paths.js';
+import { createAssetIndex } from './assets.js';
 import { createHub } from './hub.js';
 import { check, InputError } from './devices.js';
 import { transcribe, synthesize, closeVoice, detectWake } from './voice.js';
@@ -25,23 +26,22 @@ const types = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json',
-  '.woff2': 'font/woff2'
+  '.woff2': 'font/woff2',
+  '.json': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
+  '.ico': 'image/x-icon'
 };
-const assets = new Map(
-  readdirSync(join(root, 'public')).map((name) => ['/' + name, join(root, 'public', name)])
-);
-assets.set('/', join(root, 'public', 'index.html'));
-assets.set(
-  '/sans.woff2',
-  join(root, 'node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2')
-);
-assets.set(
-  '/serif.woff2',
-  join(
+const assets = createAssetIndex(join(root, 'public'), {
+  '/': join(root, 'public', 'index.html'),
+  '/sans.woff2': join(
+    root,
+    'node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2'
+  ),
+  '/serif.woff2': join(
     root,
     'node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-600-normal.woff2'
   )
-);
+});
 const icons =
   'ellipsis calendar-days sunrise moon coffee check-check undo-2 focus bell alarm-clock calendar-plus circle-check circle arrow-right chevron-left sliders-horizontal search copy expand arrow-up-right paperclip image radio mic audio-lines keyboard arrow-up x settings history brain monitor tablet-smartphone volume-2 volume-x square plus play pause trash-2 check eye eye-off camera screen-share gamepad-2 circle-help chevron-down chevron-right cpu laptop lightbulb headphones mouse folder lock smartphone link power save refresh-cw book-open clock-3 computer sparkles timer shield-check minimize-2 maximize-2 circle-stop unplug plug pencil-line send-horizontal messages-square menu bot wifi cloud'.split(
     ' '

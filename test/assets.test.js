@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, unlinkSync, renameSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createAssetIndex } from '../src/assets.js';
+
+test('asset index: sees new and removed public files without restart', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'athena-assets-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'index.html'), '<h1>v1</h1>');
+  const notFound = join(dir, 'missing');
+  const index = createAssetIndex(dir, { '/': join(dir, 'index.html'), '/extra.js': notFound });
+  assert.equal(index.get('/index.html'), join(dir, 'index.html'));
+  assert.equal(index.get('/extra.js'), undefined, 'missing extra is not served');
+  assert.equal(index.get('/new.js'), undefined);
+  writeFileSync(join(dir, 'new.js'), 'console.log(1)');
+  assert.equal(index.get('/new.js'), join(dir, 'new.js'), 'new file picked up on miss');
+  assert.equal(index.size() >= 2, true);
+  assert.equal(index.has('/new.js'), true);
+  writeFileSync(join(dir, '.hidden'), 'secret');
+  assert.equal(index.get('/.hidden'), undefined, 'hidden files ignored');
+  mkdirSync(join(dir, 'sub'));
+  assert.equal(index.get('/sub'), undefined, 'directories ignored');
+  unlinkSync(join(dir, 'new.js'));
+  assert.equal(index.get('/new.js'), undefined, 'removed file disappears');
+  writeFileSync(join(dir, 'index.html.tmp'), 'tmp');
+  renameSync(join(dir, 'index.html.tmp'), join(dir, 'index.html'));
+  assert.equal(index.get('/'), join(dir, 'index.html'));
+  assert.ok(index.entries().some(([p]) => p === '/index.html'));
+});
