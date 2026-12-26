@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createCapture } from '../src/capture.js';
+import { createJournal } from '../src/journal.js';
+import { createVault, exportVault, resolveVaultPath, slug } from '../src/vault.js';
+
+test('vault export: writes memories, inbox, journal, notebook, letters and skill notes under Athena/', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'athena-vault-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const vault = join(dir, 'Obsidian');
+  mkdirSync(vault);
+  const capture = createCapture(join(dir, 'athena.db'));
+  capture.add({ space: 'shared', kind: 'note', title: '../Telescope setup', body: 'Collimate the mirror.', tags: 'astro,gear' });
+  const journal = createJournal(join(dir, 'athena.db'), { clock: () => new Date(2026, 11, 27, 10, 0) });
+  journal.setMood(4);
+  journal.setNote('Good focus');
+  const habit = journal.addHabit({ name: 'Stretch' });
+  journal.setHabit(habit.id, { value: true });
+  journal.saveReview('2026-12-21', 'A steady week.');
+  const db = {
+    memories: [{ text: 'I like astronomy' }],
+    dreams: { entries: [{ date: '2026-12-27', writtenAt: Date.now(), text: 'A steady day.' }] },
+    letters: { entries: [{ week: '2026-12-21', writtenAt: Date.now(), text: 'Week letter text.' }] },
+    skillNotes: { 'wind-down': [{ text: 'Routine started', at: Date.now() }] }
+  };
+  const result = exportVault({ vaultPath: vault, db, capture, journal, clock: () => new Date(2026, 11, 27, 11, 0) });
+  const base = join(vault, 'Athena');
+  assert.equal(result.dir, base);
+  assert.ok(result.count >= 7);
+  assert.ok(result.files.some((f) => f.startsWith('Inbox/2026-12-27-telescope-setup-')));
+  const inboxFile = result.files.find((f) => f.startsWith('Inbox/'));
+  const inbox = readFileSync(join(base, inboxFile), 'utf8');
+  assert.match(inbox, /tags: \["athena", "inbox", "astro", "gear"\]/);
+  assert.match(inbox, /Collimate the mirror\./);
+  const memories = readFileSync(join(base, 'Memories', 'memories.md'), 'utf8');
+  assert.match(memories, /- I like astronomy/);
+  const journalFile = readFileSync(join(base, 'Journal', '2026-12-27.md'), 'utf8');
+  assert.match(journalFile, /mood: "4"/);
+  assert.match(journalFile, /Good focus/);
+  assert.match(journalFile, /- \[x\] Stretch/);
+  assert.match(readFileSync(join(base, 'Journal', 'reviews', '2026-12-21.md'), 'utf8'), /A steady week\./);
+  assert.match(readFileSync(join(base, 'Notebook', '2026-12-27.md'), 'utf8'), /A steady day\./);
+  assert.match(readFileSync(join(base, 'Letters', '2026-12-21.md'), 'utf8'), /Week letter text\./);
+  assert.match(readFileSync(join(base, 'Skills', 'wind-down.md'), 'utf8'), /Routine started/);
+  // idempotent rewrite, no temp leftovers
+  const again = exportVault({ vaultPath: vault, db, capture, journal, clock: () => new Date(2026, 11, 27, 11, 5) });
+  assert.equal(again.count, result.count);
+  const stray = readdirSync(join(base, 'Inbox')).filter((f) => f.endsWith('.tmp'));
+  assert.equal(stray.length, 0);
+  capture.close();
+  journal.close();
+});
+
+test('vault path safety and config persistence', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'athena-vault2-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const vault = join(dir, 'vault');
+  mkdirSync(vault);
+  assert.throws(() => resolveVaultPath(''), /Enter a vault folder path/);
+  assert.throws(() => resolveVaultPath(join(dir, 'missing')), /does not exist/);
+  writeFileSync(join(dir, 'file.txt'), 'x');
+  assert.throws(() => resolveVaultPath(join(dir, 'file.txt')), /not a folder/);
+  const store = createVault({ dir, db: {}, capture: () => undefined, journal: undefined });
+  assert.equal(store.getPath(), '');
+  assert.throws(() => store.exportNow(), /Set a vault folder path/);
+  assert.equal(store.setPath(vault), vault);
+  assert.equal(createVault({ dir, db: {}, capture: () => undefined }).getPath(), vault);
+  assert.equal(slug('../../etc/passwd'), 'etc-passwd');
+  const result = store.exportNow();
+  assert.equal(result.count, 0);
+});

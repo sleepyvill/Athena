@@ -979,3 +979,24 @@ test('planner can propose MCP client tools through the mcp permission scope', as
   const blocked = await hub.handle('owner', 'ask', { text: 'add another telescope lookup' });
   assert.match(blocked.reply, /^Nothing was changed: Access is blocked/);
 });
+
+test('vault export through hub: set path, mirror inbox and journal, voice export', async (t) => {
+  const { mkdtempSync, mkdirSync, existsSync, rmSync, readFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const vaultDir = mkdtempSync(join(tmpdir(), 'athena-vault-hub-'));
+  t.after(() => rmSync(vaultDir, { recursive: true, force: true }));
+  const dir = temp(t);
+  const hub = createHub(dir, '', { clock: () => new Date(2026, 11, 27, 10, 0) });
+  await hub.handle('owner', 'ask', { text: 'note that the vault export works' });
+  await hub.handle('owner', 'journal', { action: 'mood', score: 5 });
+  const saved = await hub.handle('owner', 'vault', { action: 'setPath', path: vaultDir });
+  assert.equal(saved.path, vaultDir);
+  const exported = await hub.handle('owner', 'ask', { text: 'export vault' });
+  assert.match(exported.reply, /Exported \d+ Markdown files/);
+  const base = join(vaultDir, 'Athena');
+  assert.ok(existsSync(join(base, 'Journal', '2026-12-27.md')));
+  assert.match(readFileSync(join(base, 'Journal', '2026-12-27.md'), 'utf8'), /mood: "5"/);
+  const state = await hub.handle('owner', 'state', {});
+  assert.equal(state.vault.path, vaultDir);
+  await assert.rejects(() => hub.handle('owner', 'vault', { action: 'setPath', path: join(vaultDir, 'missing') }), /does not exist/);
+});

@@ -473,6 +473,16 @@ export function createJournal(file, { clock = () => new Date() } = {}) {
     getReview,
     eraseAll,
     view,
+    exportAll() {
+      return {
+        journal: db.prepare('SELECT day, mood, energy, note, updated FROM journal ORDER BY day').all(),
+        habits: db
+          .prepare('SELECT id, name, question, kind, target, unit, freq_num, freq_den, reminder, archived, created FROM habits ORDER BY created')
+          .all(),
+        habitEntries: db.prepare('SELECT habit_id AS habitId, day, value, created FROM habit_entries ORDER BY day').all(),
+        reviews: db.prepare('SELECT week, body, created FROM reviews ORDER BY week').all()
+      };
+    },
     close
   };
 }

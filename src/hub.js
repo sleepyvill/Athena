@@ -43,6 +43,7 @@ import { looksSecret } from './clipboard.js';
 import { readClipboard } from './desktop-capability.js';
 import { createLetters } from './letter.js';
 import { ingestFolder } from './docs.js';
+import { createVault } from './vault.js';
 import { composeFocusReceipt, focusFacts } from './focus.js';
 
 const token = () => randomBytes(32).toString('hex');
@@ -206,6 +207,7 @@ export function createHub(
   const captureFile = join(directory, 'athena.db');
   let captureDb;
   const capture = () => (captureDb ??= createCapture(captureFile, { clock }));
+  const vault = createVault({ dir: directory, db, capture, journal, clock: clock ? () => clock() : () => new Date() });
   let skills = [];
   const skillDir = join(directory, 'skills');
   async function reloadSkills() {
@@ -399,6 +401,7 @@ export function createHub(
               return { active: until > nowMs, until: until > nowMs ? until : 0 };
             })(),
             focusReceipt: db.focusReceipts?.at?.(-1) || null,
+            vault: { path: vault.getPath() },
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -1058,6 +1061,14 @@ export function createHub(
       const receipt = db.focusReceipts?.[db.focusReceipts.length - 1];
       return { reply: receipt ? receipt.text : 'No completed focus sessions yet. Start one in Today, then finish it.' };
     }
+    if (/^(?:export (?:my )?(?:notes|vault|everything) to (?:obsidian|my vault|vault)|export vault|sync (?:my )?vault)[?.!]*$/i.test(simple)) {
+      try {
+        const result = vault.exportNow();
+        return { reply: 'Exported ' + result.count + ' Markdown files to your vault under Athena/.' };
+      } catch (e) {
+        return { reply: e.message || 'Vault export failed.' };
+      }
+    }
     const quietSet = simple.match(/^(?:quiet mode|do not disturb|dnd)(?: for (\d{1,3})\s*(minutes?|mins?|hours?|hrs?))?[.!]*$/i);
     if (quietSet) {
       let minutes = 60;
@@ -1645,6 +1656,26 @@ export function createHub(
         return { ...report, inbox: capture().count({ space: 'shared' }) };
       }
       throw new InputError('Unknown docs action.');
+    }
+    if (op === 'vault') {
+      if (body.action === 'setPath') {
+        const path = (() => {
+          try {
+            return vault.setPath(body.path);
+          } catch (e) {
+            throw new InputError(e.message || 'Invalid vault path.');
+          }
+        })();
+        return { path, state: state(id) };
+      }
+      if (body.action === 'export') {
+        try {
+          return vault.exportNow();
+        } catch (e) {
+          throw new InputError(e.message || 'Vault export failed.');
+        }
+      }
+      return { path: vault.getPath() };
     }
     if (op === 'focus') {
       const receipts = db.focusReceipts || [];

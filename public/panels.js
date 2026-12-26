@@ -378,7 +378,12 @@ export function renderPanel(name, s, ui) {
         }</div>
         <label for="acornText">Acorn note</label><input id="acornText" maxlength="1000" placeholder="A note for later">
         <label for="acornDays">Days until it surfaces</label><input id="acornDays" type="number" min="1" max="365" value="3">
-        <button type="button" id="addAcorn" class="wide">${icon('plus')} Bury acorn</button>`
+        <button type="button" id="addAcorn" class="wide">${icon('plus')} Bury acorn</button>
+        <h3>Obsidian / Markdown vault</h3>
+        <p>Mirror memories, Inbox notes, journal, notebook, letters and skill notes into <code>&lt;vault&gt;/Athena/</code>. Athena only writes there and never deletes existing files.</p>
+        <label for="vaultPath">Vault folder</label><input id="vaultPath" maxlength="300" placeholder="~/Documents/Obsidian" value="${escape(s.vault?.path || '')}">
+        <button type="button" id="saveVault" class="wide">${icon('folder')} Save vault path</button>
+        <button type="button" id="exportVault" class="wide">${icon('arrow-up-right')} Export to vault now</button>`
           : ''
       }
       <h3>Animation</h3>
@@ -609,6 +614,18 @@ export function renderPanel(name, s, ui) {
           await refresh(true);
           open('settings');
         });
+      click('#saveVault', async () => {
+        const path = $('#vaultPath').value.trim();
+        if (!path) throw new Error('Enter a vault folder path.');
+        await request('vault', { action: 'setPath', path });
+        await refresh(true);
+        open('settings');
+        notify('Vault path saved.');
+      });
+      click('#exportVault', async () => {
+        const result = await request('vault', { action: 'export' });
+        notify('Exported ' + result.count + ' Markdown files to ' + result.dir + '.');
+      });
       click('#importDocs', async () => {
         const path = $('#docPath').value.trim();
         if (!path) throw new Error('Enter a folder path.');
