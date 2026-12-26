@@ -38,6 +38,7 @@ import { createPallas } from './pallas.js';
 import { searchMemory, formatMemorySearch } from './memorysearch.js';
 import { composeStandup } from './standup.js';
 import { createAlmanac } from './almanac.js';
+import { createWatchwords } from './watchwords.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -114,6 +115,20 @@ export function createHub(
   const acorns = createAcorns({ db, save, clock });
   const pallas = createPallas({ db, save, clock });
   const almanac = createAlmanac({ db, save, clock });
+  const watchwords = createWatchwords({ db, save, clock });
+  function scanWatchwords(text) {
+    const hits = watchwords.check(text);
+    for (const hit of hits) {
+      pushNotify({
+        title: 'Athena · Watchword',
+        body: 'Saw “' + hit.keyword + '” on screen: ' + hit.text.slice(0, 120),
+        tag: 'alert',
+        category: 'alert',
+        urgency: 3
+      }).catch(() => {});
+    }
+    return hits;
+  }
   let almanacTimer;
   async function checkAlmanac(statusFn) {
     const homes = visibleDevices('owner').filter((d) => d.type === 'home');
@@ -147,6 +162,7 @@ export function createHub(
       profile: () => db.profile,
       clock: clock ? () => clock() : () => new Date(),
       onText: (text) => {
+        scanWatchwords(text);
         capture().addTimeline({ text, source: 'ambient' });
       }
     });
@@ -353,6 +369,8 @@ export function createHub(
               const summary = almanac.state();
               return { tracked: summary.tracked, noteCount: summary.notes, notes: almanac.list({ limit: 5 }) };
             })(),
+            watchwords: watchwords.list(),
+            watchHits: watchwords.hits({ limit: 5 }),
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -909,6 +927,35 @@ export function createHub(
         reply: hits.length ? hits.map((h) => h.title + ' — ' + h.feed).join(' · ').slice(0, 480) + '.' : 'Nothing in your feeds matches that.'
       };
     }
+    const watchAdd = simple.match(/^(?:watch for|watch out for|watchword(?!\s+(?:hits|list)))[: ]+(.+)$/i);
+    if (watchAdd) {
+      try {
+        const item = watchwords.add(watchAdd[1]);
+        return { reply: 'Watching the screen for “' + item.keyword + '”.' };
+      } catch (e) {
+        return { reply: e.message };
+      }
+    }
+    const watchDrop = simple.match(/^(?:stop watching for|remove watchword|forget watchword)[: ]+(.+)$/i);
+    if (watchDrop) {
+      return {
+        reply: watchwords.removeByKeyword(watchDrop[1])
+          ? 'Stopped watching for “' + watchDrop[1].trim().toLowerCase() + '”.'
+          : 'No active watchword like that.'
+      };
+    }
+    if (/^(?:what are you watching for|watchwords|my watchwords)[?.!]*$/i.test(simple)) {
+      const list = watchwords.list();
+      return {
+        reply: list.length ? 'Watching for: ' + list.map((w) => '“' + w.keyword + '”').join(', ') + '.' : 'No watchwords set.'
+      };
+    }
+    if (/^(?:what did you spot|watchword hits|any watchword hits)[?.!]*$/i.test(simple)) {
+      const hits = watchwords.hits({ limit: 3 });
+      return {
+        reply: hits.length ? hits.map((h) => '“' + h.keyword + '”: ' + h.text.slice(0, 120)).join(' · ') + '.' : 'No watchword hits yet.'
+      };
+    }
     if (/^(?:what(?:'s| is) the house saying|house notes|house almanac|any house notes)[?.!]*$/i.test(simple)) {
       const notes = almanac.list({ limit: 3 });
       return {
@@ -1292,6 +1339,19 @@ export function createHub(
       throw new InputError('Unknown timeline action.');
     }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
+    if (op === 'watchwords') {
+      if (body.action === 'add') return { item: watchwords.add(body.keyword), state: state(id) };
+      if (body.action === 'remove') {
+        const word = (db.watchwords?.items || []).find((w) => w.id === body.id);
+        if (word) watchwords.remove(word.id);
+        return state(id);
+      }
+      if (body.action === 'clear') {
+        watchwords.clear();
+        return state(id);
+      }
+      return { items: watchwords.list(), hits: watchwords.hits({ limit: 20 }) };
+    }
     if (op === 'almanac') {
       if (body.action === 'clear') {
         almanac.clear();
@@ -1612,6 +1672,17 @@ export function createHub(
     capture,
     clock: clock ? () => clock() : () => new Date()
   });
+  function pushNotify(payload) {
+    const category =
+      payload.category || (payload.tag === 'break' ? 'break' : payload.tag === 'dream' ? 'insight' : 'reminder');
+    const urgency = payload.urgency ?? (category === 'break' || category === 'insight' ? 1 : 2);
+    if (urgency < 3 && !pallas.gate().allow)
+      return Promise.resolve({ sent: 0, pruned: 0, failed: 0, ntfy: false, skipped: 'tired' });
+    const gate = governor.allow({ category, urgency });
+    if (!gate.allow) return Promise.resolve({ sent: 0, pruned: 0, failed: 0, ntfy: false, skipped: gate.reason });
+    pallas.proactive();
+    return push.notify(payload).catch(() => ({ sent: 0, pruned: 0, failed: 0, ntfy: false }));
+  }
   return {
     handle,
     agenda,
@@ -1639,22 +1710,13 @@ export function createHub(
       ambient?.stop();
     },
     checkDreams,
-    pushNotify(payload) {
-      const category =
-        payload.category || (payload.tag === 'break' ? 'break' : payload.tag === 'dream' ? 'insight' : 'reminder');
-      const urgency = payload.urgency ?? (category === 'break' || category === 'insight' ? 1 : 2);
-      if (urgency < 3 && !pallas.gate().allow)
-        return Promise.resolve({ sent: 0, pruned: 0, failed: 0, ntfy: false, skipped: 'tired' });
-      const gate = governor.allow({ category, urgency });
-      if (!gate.allow) return Promise.resolve({ sent: 0, pruned: 0, failed: 0, ntfy: false, skipped: gate.reason });
-      pallas.proactive();
-      return push.notify(payload).catch(() => ({ sent: 0, pruned: 0, failed: 0, ntfy: false }));
-    },
+    pushNotify,
     checkSkillSchedules,
     mcp,
     mcpClient,
     mcpKey,
     timeline(text, source) {
+      scanWatchwords(text);
       if (db.profile.screenTimeline !== true) return null;
       return capture().addTimeline({ text, source });
     },

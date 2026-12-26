@@ -759,3 +759,22 @@ test('nightwatch sky through hub: state, voice and evening brief', async (t) => 
   const brief = await hub.handle('owner', 'agenda', { action: 'brief', solo: false });
   assert.match(brief.reply, /Tonight: /);
 });
+
+test('watchwords through hub: watch for phrase on screen captions and fire once', async (t) => {
+  const dir = temp(t);
+  const hub = createHub(dir);
+  const added = await hub.handle('owner', 'ask', { text: 'watch for deploy failed' });
+  assert.match(added.reply, /Watching the screen for “deploy failed”/);
+  let state = await hub.handle('owner', 'state', {});
+  assert.equal(state.watchwords.length, 1);
+  const hit = hub.timeline('Terminal shows deploy failed with exit code 1', 'screen');
+  assert.equal(hit, null, 'timeline storage stays opt-in but scan runs');
+  state = await hub.handle('owner', 'state', {});
+  assert.equal(state.watchwords.length, 0, 'fired once');
+  assert.equal(state.watchHits[0].keyword, 'deploy failed');
+  assert.match(state.watchHits[0].text, /exit code 1/);
+  const hits = await hub.handle('owner', 'ask', { text: 'watchword hits' });
+  assert.match(hits.reply, /deploy failed/);
+  const what = await hub.handle('owner', 'ask', { text: 'what are you watching for' });
+  assert.match(what.reply, /No watchwords/);
+});
