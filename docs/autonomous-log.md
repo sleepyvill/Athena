@@ -62,4 +62,11 @@ Base: 3e3329c (v1.8.0)
 - QA: **224/224 tests**, browser suite, UI smoke, walkthroughs, live check pass.
 - Verdict: SHIPPED. Next: Cycle 8 — #13 timeline search UI or #14 hub extraction (hardening cadence due).
 
-## Cycle 8 — pending
+## Cycle 8 — hardening fix: rescanning asset index (stale public/ map)
+
+- 05:52–05:54:24+08:00:
+  - Weakness hunt hit the known debt: `server.js` built `assets` Map once at import, so newly added `public/` files 404 on a running host until restart. Extracted `src/assets.js` `createAssetIndex(publicDir, extras)` that builds a signature from sorted public filenames, rescans on cache miss or vanished file, ignores dotfiles/directories, supports extra font/root entries; server `types` extended with `.json/.txt/.ico`. Tests `test/assets.test.js` cover add/remove/hidden/directory/extras; 225/225 pass.
+  - Live restart of `127.0.0.1:47831` (fresh process, log redirected, key never printed): `/` 200, assets 200; `.local/live-check.mjs` with real `.local/owner.key` reached `#status.on`, Settings sections all present, 0 pageerrors, 0 bad responses.
+- Verdict: SHIPPED `afb6900`. Queue still has 5 strong queued (#13,#14,#17,#18,#19). Next: Cycle 9 — #13 Inbox timeline search UI (UX) or #17 speech dictionary aliases.
+
+## Cycle 9 — pending
