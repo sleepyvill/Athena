@@ -1015,3 +1015,32 @@ test('timeline op search and range endpoints back the Inbox UI', async (t) => {
   assert.equal(recent.items.length, 1);
   await assert.rejects(() => hub.handle('owner', 'timeline', { action: 'bogus' }), /Unknown timeline action/);
 });
+
+test('read what I copied: cap, empty, secret refusal, error handling; save copied still works', async (t) => {
+  const dir = temp(t);
+  let clip = 'meeting moved to 4pm in room 2';
+  const hub = createHub(dir, '', {
+    clipboardReader: async () => {
+      if (clip === '__throw__') throw new Error('no clipboard');
+      return clip;
+    }
+  });
+  const said = await hub.handle('owner', 'ask', { text: 'read what I copied' });
+  assert.match(said.reply, /^Clipboard says: meeting moved to 4pm in room 2$/);
+  const long = await hub.handle('owner', 'ask', { text: 'read the clipboard' });
+  clip = 'clipboard line '.repeat(80);
+  const capped = await hub.handle('owner', 'ask', { text: 'read the clipboard' });
+  assert.ok(capped.reply.length <= 630);
+  assert.ok(capped.reply.endsWith('…'));
+  clip = 'password=hunter2';
+  const secret = await hub.handle('owner', 'ask', { text: 'what does my clipboard say' });
+  assert.match(secret.reply, /secret/);
+  assert.ok(!secret.reply.includes('hunter2'));
+  clip = '   ';
+  assert.match((await hub.handle('owner', 'ask', { text: 'read clipboard' })).reply, /empty/);
+  clip = '__throw__';
+  assert.match((await hub.handle('owner', 'ask', { text: 'read clipboard' })).reply, /could not read/);
+  clip = 'save this clipboard note';
+  const saved = await hub.handle('owner', 'ask', { text: 'save what I copied' });
+  assert.match(saved.reply, /Saved the clipboard/);
+});

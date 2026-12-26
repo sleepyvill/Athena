@@ -57,7 +57,7 @@ const read = (file, fallback) => (existsSync(file) ? JSON.parse(readFileSync(fil
 export function createHub(
   directory,
   phoneUrl = '',
-  { clock, foreground = foregroundApp, planner = planAction, dictateInsert = insertText } = {}
+  { clock, foreground = foregroundApp, planner = planAction, dictateInsert = insertText, clipboardReader = readClipboard } = {}
 ) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   if (process.platform !== 'win32') chmodSync(directory, 0o700);
@@ -1149,10 +1149,23 @@ export function createHub(
       const left = Math.max(0, Math.ceil(((Number(db.dndUntil) || 0) - nowMs) / 60000));
       return { reply: left > 0 ? 'Quiet mode is on for about ' + left + ' more minute' + (left === 1 ? '' : 's') + '.' : 'Quiet mode is off.' };
     }
+    if (/^(?:read (?:me )?what i copied|read (?:the |my )?clipboard|what does my clipboard say)[?.!]*$/i.test(simple)) {
+      let text = '';
+      try {
+        text = await clipboardReader(desktopCaps());
+      } catch {
+        return { reply: 'I could not read the clipboard on this desktop.' };
+      }
+      const clean = String(text || '').trim();
+      if (!clean) return { reply: 'The clipboard is empty.' };
+      if (looksSecret(clean)) return { reply: 'That looks like a secret — I will not read it aloud.' };
+      const shown = clean.slice(0, 600);
+      return { reply: 'Clipboard says: ' + shown + (clean.length > 600 ? '…' : '') };
+    }
     if (/^(?:save|add) (?:what i )?copied(?: (?:text|to inbox|note))?[.!]*$/i.test(simple)) {
       let text = '';
       try {
-        text = await readClipboard(desktopCaps());
+        text = await clipboardReader(desktopCaps());
       } catch {
         return { reply: 'I could not read the clipboard on this desktop.' };
       }
