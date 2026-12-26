@@ -35,6 +35,7 @@ import { parseTeachCommand, slugFor, compileTeachCalls } from './teach.js';
 import { createAcorns } from './acorns.js';
 import { skyLine } from './sky.js';
 import { createPallas } from './pallas.js';
+import { searchMemory, formatMemorySearch } from './memorysearch.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -926,6 +927,11 @@ export function createHub(
       acorns.bury(buryPhrase[1], { type: 'phrase', phrase: buryPhrase[2] });
       return { reply: 'Buried. Say “' + buryPhrase[2] + '” when it is time.' };
     }
+    const memoryQuery = simple.match(/^(?:search memory(?: for)?|memory search(?: for)?|what do you know about)[: ]+(.+)$/i);
+    if (memoryQuery) {
+      const results = searchMemory(db, memoryQuery[1], { limit: 6 });
+      return { reply: formatMemorySearch(results) };
+    }
     const wx = await weather.answer(simple);
     if (wx) return { reply: wx };
     const cal = await calendar.answer(simple);
@@ -1223,6 +1229,9 @@ export function createHub(
       throw new InputError('Unknown timeline action.');
     }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
+    if (op === 'memorySearch') {
+      return { results: searchMemory(db, String(body.q || ''), { limit: body.limit || 10 }) };
+    }
     if (op === 'pallas') {
       if (body.action === 'interact') return pallas.interaction();
       if (body.action === 'proactive') return pallas.proactive();
