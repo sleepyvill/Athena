@@ -10,14 +10,20 @@ typedef struct { NSUInteger location, length; } NSRange;
 typedef struct { double x, y; } CGPoint;
 typedef struct { double width, height; } CGSize;
 typedef struct { CGPoint origin; CGSize size; } CGRect;
-typedef NSInteger WKNavigationActionPolicy, WKNavigationResponsePolicy;
+typedef NSInteger WKNavigationActionPolicy, WKNavigationResponsePolicy, SFSpeechRecognizerAuthorizationStatus;
 enum { WKNavigationActionPolicyCancel=0, WKNavigationActionPolicyAllow=1,
        WKNavigationResponsePolicyCancel=0, WKNavigationResponsePolicyAllow=1,
        NSUTF8StringEncoding=4, NSRegularExpressionSearch=1024, NSURLErrorCancelled=-999,
        UIScrollViewContentInsetAdjustmentNever=2, UIUserInterfaceStyleDark=2 };
-@class NSDictionary, NSData, UIApplication, WKNavigation;
+@class NSDictionary, NSData, NSLocale, UIApplication, WKNavigation, WKUserContentController, WKScriptMessage;
 @protocol UIApplicationDelegate @end
 @protocol WKNavigationDelegate @end
+@protocol WKScriptMessageHandler
+- (void)userContentController:(WKUserContentController*)controller didReceiveScriptMessage:(WKScriptMessage*)message;
+@end
+typedef const void *dispatch_queue_t;
+extern dispatch_queue_t dispatch_get_main_queue(void);
+extern void dispatch_async(dispatch_queue_t queue, void (^block)(void));
 __attribute__((objc_root_class))
 @interface NSObject
 + (instancetype)new;
@@ -50,6 +56,7 @@ __attribute__((objc_root_class))
 @end
 @interface NSURL : NSObject
 + (instancetype)URLWithString:(NSString*)s;
++ (instancetype)fileURLWithPath:(NSString*)path;
 @property(readonly) NSString *absoluteString, *host;
 @property(readonly) NSNumber *port;
 @end
@@ -88,8 +95,39 @@ __attribute__((objc_root_class))
 + (instancetype)mainScreen;
 @property(readonly) CGRect bounds;
 @end
+@interface WKUserContentController : NSObject
+- (void)addScriptMessageHandler:(id<WKScriptMessageHandler>)handler name:(NSString*)name;
+@end
+@interface WKScriptMessage : NSObject
+@property(readonly) id body;
+@end
+enum { SFSpeechRecognizerAuthorizationStatusNotDetermined = 0, SFSpeechRecognizerAuthorizationStatusDenied = 1,
+       SFSpeechRecognizerAuthorizationStatusRestricted = 2, SFSpeechRecognizerAuthorizationStatusAuthorized = 3 };
+@interface SFTranscription : NSObject
+@property(readonly) NSString *formattedString;
+@end
+@interface SFSpeechRecognitionResult : NSObject
+@property(readonly) SFTranscription *bestTranscription;
+@property(readonly, getter=isFinal) BOOL final;
+@end
+@interface SFSpeechRecognitionTask : NSObject
+- (void)cancel;
+@end
+@interface SFSpeechURLRecognitionRequest : NSObject
+- (instancetype)initWithURL:(NSURL*)url;
+@property BOOL requiresOnDeviceRecognition;
+@property BOOL shouldReportPartialResults;
+@end
+@interface SFSpeechRecognizer : NSObject
++ (void)requestAuthorization:(void (^)(SFSpeechRecognizerAuthorizationStatus status))handler;
+- (instancetype)initWithLocale:(NSLocale*)locale;
+@property(readonly, getter=isAvailable) BOOL available;
+- (SFSpeechRecognitionTask*)recognitionTaskWithRequest:(SFSpeechURLRecognitionRequest*)request
+    resultHandler:(void (^)(SFSpeechRecognitionResult *result, NSError *error))handler;
+@end
 @interface WKWebViewConfiguration : NSObject
 @property(copy) NSString *applicationNameForUserAgent;
+@property(strong) WKUserContentController *userContentController;
 @property BOOL allowsInlineMediaPlayback;
 @property NSUInteger mediaTypesRequiringUserActionForPlayback;
 @end
@@ -138,10 +176,20 @@ extern unsigned char *CC_SHA256(const void *,unsigned int,unsigned char *);
 - (BOOL)hasPrefix:(NSString*)prefix;
 - (NSRange)rangeOfString:(NSString*)text;
 - (NSData*)dataUsingEncoding:(NSUInteger)encoding;
+- (NSString*)stringByAppendingString:(NSString*)suffix;
 @end
 @interface NSData : NSObject
 - (NSString*)base64EncodedStringWithOptions:(NSUInteger)options;
+- (instancetype)initWithBase64EncodedString:(NSString*)value options:(NSUInteger)options;
+- (BOOL)writeToFile:(NSString*)path atomically:(BOOL)flag;
 @end
+@interface NSDictionary : NSObject
+- (id)objectForKey:(id)key;
+@end
+@interface NSLocale : NSObject
++ (instancetype)localeWithLocaleIdentifier:(NSString*)identifier;
+@end
+extern NSString *NSTemporaryDirectory(void);
 @interface NSURLProtectionSpace : NSObject
 @property(readonly) SecTrustRef serverTrust;
 @property(readonly) NSString *host;

@@ -18,6 +18,7 @@ The Android APK and iPhone IPA bundle an offline setup page and open your own At
 - **iPhone Shortcuts** — open `athena://share?text=…` (URL-encoded text) to save a note or link to the Inbox through the same hook. Add it as a Shortcut action from the Share Sheet or a widget.
 - Both companions bumped to 1.4 (Android versionCode 5, iOS bundle 5). The in-app recorder and pairing flow are unchanged.
 - **1.5** rebuilds the same share bridge on Android versionCode 6 / iOS bundle 6 and matches the Athena 1.5 release. All new assistant features (journal, feeds, push, ambient capture, overlay) load from your PC, so keep the PC host updated.
+- **1.6 (iOS bundle 7)** adds on-device speech recognition: tapping the mic records a short clip, the native `SFSpeechRecognizer` bridge transcribes it locally with Apple's on-device model (`requiresOnDeviceRecognition = YES`), then the text goes to your PC for the reply. The first tap asks for Speech Recognition permission. Toggle it in Settings → Voice & conversation. It does not bundle a local LLM; chat, TTS and wake models still run on your PC.
 
 Keep the app in the foreground during voice conversations. Background wake listening and screen capture depend on OS and web view capabilities. The iPhone build must be signed for your device. Browser tests alone cannot verify a particular iPhone or signing service.
 

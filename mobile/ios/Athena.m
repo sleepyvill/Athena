@@ -7,13 +7,15 @@
 #import "Interfaces.h"
 #endif
 
-@interface Companion : UIResponder <UIApplicationDelegate, WKNavigationDelegate>
+@interface Companion : UIResponder <UIApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler>
 @property(nonatomic,strong) UIWindow *window;
 @property(nonatomic,strong) WKWebView *web;
 @property(nonatomic,copy) NSString *page;
 @property(nonatomic,copy) NSString *server;
 @property(nonatomic,copy) NSString *pin;
 @property(nonatomic,copy) NSString *pendingShare;
+@property(nonatomic,strong) SFSpeechRecognizer *speechRecognizer;
+@property(nonatomic,strong) SFSpeechRecognitionTask *speechTask;
 @end
 
 @implementation Companion
@@ -64,6 +66,61 @@
     if (self.server) [self showSetup:YES];
 }
 
+- (void)replySpeech:(NSString*)requestId text:(NSString*)text error:(NSString*)error {
+    NSString *t = text ? text : @"";
+    NSString *e = error ? error : @"";
+    NSString *t64 = [[t dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0];
+    NSString *e64 = [[e dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0];
+    NSString *js = [NSString stringWithFormat:@"window.__athenaNativeSpeechResult&&window.__athenaNativeSpeechResult('%@','%@','%@')", requestId, t64, e64];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self.web evaluateJavaScript:js completionHandler:nil];
+    });
+}
+
+- (void)runSpeechFile:(NSString*)path requestId:(NSString*)requestId {
+    if (!self.speechRecognizer)
+        self.speechRecognizer = [[SFSpeechRecognizer alloc] initWithLocale:[NSLocale localeWithLocaleIdentifier:@"en-US"]];
+    SFSpeechRecognizer *recognizer = self.speechRecognizer;
+    if (![recognizer isAvailable]) {
+        [self replySpeech:requestId text:@"" error:@"Speech recognizer is unavailable."];
+        return;
+    }
+    SFSpeechURLRecognitionRequest *request = [[SFSpeechURLRecognitionRequest alloc] initWithURL:[NSURL fileURLWithPath:path]];
+    request.requiresOnDeviceRecognition = YES;
+    request.shouldReportPartialResults = NO;
+    self.speechTask = [recognizer recognitionTaskWithRequest:request resultHandler:^(SFSpeechRecognitionResult *result, NSError *error) {
+        if (result && result.bestTranscription.formattedString.length) {
+            [self replySpeech:requestId text:result.bestTranscription.formattedString error:@""];
+        } else if (error) {
+            [self replySpeech:requestId text:@"" error:@"On-device speech could not transcribe that."];
+        }
+    }];
+}
+
+- (void)userContentController:(WKUserContentController*)controller didReceiveScriptMessage:(WKScriptMessage*)message {
+    NSDictionary *body = (NSDictionary*)message.body;
+    NSString *requestId = [body objectForKey:@"id"];
+    NSString *encoded = [body objectForKey:@"audio"];
+    if (!requestId.length || !encoded.length) return;
+    NSData *data = [[NSData alloc] initWithBase64EncodedString:encoded options:0];
+    if (!data) {
+        [self replySpeech:requestId text:@"" error:@"Audio could not be read."];
+        return;
+    }
+    NSString *path = [NSTemporaryDirectory() stringByAppendingString:@"athena-speech.m4a"];
+    if (![data writeToFile:path atomically:YES]) {
+        [self replySpeech:requestId text:@"" error:@"Audio could not be saved."];
+        return;
+    }
+    [SFSpeechRecognizer requestAuthorization:^(SFSpeechRecognizerAuthorizationStatus status) {
+        if (status != SFSpeechRecognizerAuthorizationStatusAuthorized) {
+            [self replySpeech:requestId text:@"" error:@"Allow Speech Recognition for Athena in iOS Settings."];
+            return;
+        }
+        [self runSpeechFile:path requestId:requestId];
+    }];
+}
+
 - (void)deliverShare {
     if (!self.pendingShare.length || !self.server.length || !self.web.URL) return;
     if (![self.web.URL.absoluteString hasPrefix:self.server]) return;
@@ -89,7 +146,10 @@
     self.window = [[UIWindow alloc] initWithFrame:bounds];
     UIViewController *root = [UIViewController new];
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
-    config.applicationNameForUserAgent = @"Mobile AthenaCompanion/1.5";
+    WKUserContentController *controller = [WKUserContentController new];
+    [controller addScriptMessageHandler:self name:@"athenaSpeech"];
+    config.userContentController = controller;
+    config.applicationNameForUserAgent = @"Mobile AthenaCompanion/1.6";
     config.allowsInlineMediaPlayback = YES;
     config.mediaTypesRequiringUserActionForPlayback = 0;
     self.web = [[WKWebView alloc] initWithFrame:bounds configuration:config];

@@ -5,6 +5,7 @@ import * as audio from './audio.js';
 import { renderPanel } from './panels.js';
 import { monitor } from './monitor.js';
 import { toggleOverlay } from './overlay.js';
+import { nativeSpeechAvailable, nativeListen } from './onspeech.js';
 import { wakeListener, calibrate, voiceProfile, forgetVoice, personalMatch } from './wake.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -702,6 +703,24 @@ async function startListening(fromWake = false, follow = false) {
   audio.wake();
   const c = ++cycle;
   setMode('wait', 'Opening microphone…', follow);
+  if (nativeSpeechAvailable() && localStorage.onDeviceSpeech !== 'no') {
+    try {
+      const text = await nativeListen({
+        maxMs: follow ? 9000 : 12000,
+        onSpeech: () => {
+          if (fromWake && !muted) audio.cue();
+          setMode('listen', follow ? 'Listening · On-device' : 'On-device speech', follow);
+        }
+      });
+      if (c !== cycle) return;
+      await voiceTurn(text, fromWake, follow, null);
+    } catch (e) {
+      if (c !== cycle) return;
+      cancel();
+      say(e.message || 'On-device speech failed. Try the PC mic or check Settings.');
+    }
+    return;
+  }
   try {
     const recording = await audio.listen(
       () => {

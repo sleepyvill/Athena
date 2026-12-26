@@ -4,6 +4,7 @@ import { personalPanel } from './insights.js';
 import { setMotion } from './stage.js';
 import { inboxPanel } from './inbox.js';
 import { pushStatus, enablePush, disablePush, enrollSpeaker } from './settings-extra.js';
+import { nativeSpeechAvailable } from './onspeech.js';
 const escape = (s) =>
   String(s ?? '')
     .replaceAll('&', '&amp;')
@@ -192,6 +193,7 @@ export function renderPanel(name, s, ui) {
       ${s.engines.hearing ? wide('calibrateVoice', icon('audio-lines') + (ui.calibrated() ? ' Voice calibrated · Manage' : ' Calibrate my voice'), false) : ''}
       ${check('Keep listening after each reply', 'handsfree', localStorage.handsfree !== 'no')}
       ${check('Interrupt Athena by speaking', 'bargeIn', localStorage.bargeIn !== 'no')}
+      ${nativeSpeechAvailable() ? check('On-device speech recognition on this iPhone (Apple model)', 'onDeviceSpeech', localStorage.onDeviceSpeech !== 'no') : ''}
       <div id="followSettings" ${localStorage.handsfree === 'no' ? 'hidden' : ''}>
         <label for="followSeconds">Wait for your next question</label>
         <select id="followSeconds">${[8, 20, 60, 120].map((seconds) => option(seconds, seconds < 60 ? seconds + ' seconds' : seconds === 60 ? '1 minute' : '2 minutes', ui.followSeconds())).join('')}</select>
@@ -414,6 +416,8 @@ export function renderPanel(name, s, ui) {
       $('#followSettings').hidden = !e.target.checked;
     };
     $('#bargeIn').onchange = (e) => (localStorage.bargeIn = e.target.checked ? 'yes' : 'no');
+    if ($('#onDeviceSpeech'))
+      $('#onDeviceSpeech').onchange = (e) => (localStorage.onDeviceSpeech = e.target.checked ? 'yes' : 'no');
     $('#followSeconds').onchange = (e) => (localStorage.followSeconds = e.target.value);
     click('#preview', () => preview(profile()));
     click('#modelPage', () => open('model'));
