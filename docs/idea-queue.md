@@ -17,7 +17,7 @@ Status key: queued / debated / building / shipped / killed. Only strong ideas st
 | 11 | Vault markdown export (Obsidian-compatible) for memories, Inbox, journal/habits, notebook, letters | (a) external: voice-tracker/Obsidian PKM + local-first | shipped | cycle 6; writes only `<vault>/Athena/`, atomic, slug-safe, no deletes; tests cover all sections + path safety |
 | 12 | Receipts audit export (NDJSON/JSON + sha256) for actions | (d) security / trust | shipped | cycle 7; summary/export ops, Settings download, voice summary |
 | 13 | Inbox timeline search UI + ambient caption browsing | (c) UX | shipped | cycle 9; range 2h/24h/7d + debounced search + empty states; Playwright verified |
-| 14 | Hub monolith extraction phase 1: split respond intents/ops helpers out of hub.js | (d) debt | queued | Builder: 2000+ line hub slows review; Skeptic: refactor risk without behavior change — need full tests; Judge: REWORK into small pure-module extractions + tests |
+| 14 | Hub monolith extraction phase 1: split respond intents/ops helpers out of hub.js | (d) debt | shipped | cycle 14 phase 1; owner host ops (receipts, clipboard, timeline, docs, ha, aliases, vault, focus, dnd, letters, watchwords, almanac, memorySearch, pallas, acorns, proactive) moved to src/hostops.js; all 233 tests pass |
 | 15 | Voice “Close the day” check-in flow (summary + open journal + optional prompt) | (b) original | killed | duplicate of notebook + journal UI |
 | 16 | Backup snapshot export (redacted config + SQLite copy) | (d) resilience | killed | key-safety risk; .local mixes secrets |
 | 17 | Speech dictionary / misheard-phrase aliases applied to STT before routing + chat | (a) external: isair/jarvis custom dictionary + (c) friction | shipped | cycle 10; whole-phrase case-insensitive longest-first boundaries, voice/API/Settings; live-routing test |
@@ -27,6 +27,9 @@ Status key: queued / debated / building / shipped / killed. Only strong ideas st
 | 21 | Vault auto-mirror: optional scheduled/daily export to configured Obsidian vault | (a) external PKM + (b) original | queued | Builder: manual export easy to forget; Skeptic: timer writing to user folder needs opt-in; Judge: SHIP opt-in toggle, daily once, no deletes |
 | 22 | “How is the house?” voice status summary across Home Assistant devices | (b) original smart-home | queued | Builder: quick read of configured device states; Skeptic: slow HA calls/polling, secrets; Judge: SHIP bounded timeouts, max 5 devices, owner-only, no state storage beyond existing almanac |
 | 23 | Promote repeated action receipts into a Skill Card draft (“save what you just did”) | (a) external: OpenAdapt/CAAL workflow capture + (b) original | queued | Builder: receipts know recent actions; Skeptic: noisy receipts, safety — only deterministic routes/skills, draft shown for review, never auto-saved; Judge: SHIP narrow version with confirm |
+| 24 | `npm run ask -- "question"` CLI client using local owner key | (a) external common assistant UX + (b) original power-user | queued | Builder: scripting/terminal ask without browser; Skeptic: key reads from .local only, prints reply text, no secrets; Judge: SHIP small script + test |
+| 25 | Device groups (“all lights off”, “office = desk lamp, floor lamp”) stored and routed | (a) external smart-home + (b) original | queued | Builder: multi-device commands daily; Skeptic: conflicts with device names, permission modes per device; Judge: SHIP group name separate from devices, strictest scope ticket, bounded members |
+
 
 
 
