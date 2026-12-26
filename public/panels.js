@@ -400,6 +400,22 @@ export function renderPanel(name, s, ui) {
         <label for="aliasFrom">When speech sounds like</label><input id="aliasFrom" maxlength="80" placeholder="new york">
         <label for="aliasTo">Replace with</label><input id="aliasTo" maxlength="80" placeholder="New York City">
         <button type="button" id="addAlias" class="wide">${icon('plus')} Add alias</button>
+        <h3>Device groups</h3>
+        <p>One command for several devices: “turn off office”, “dim desk lights to 40 percent”. Group names cannot match a device name.</p>
+        <div id="groupList">${
+          (s.groups || [])
+            .map((g) => {
+              const names = (g.deviceIds || [])
+                .map((did) => (s.devices || []).find((d) => d.id === did)?.name)
+                .filter(Boolean)
+                .join(', ');
+              return `<div class="row"><div><strong>${escape(g.name)}</strong><small>${escape(names || 'no available devices')}</small></div><button type="button" data-removegroup="${escape(g.id)}" aria-label="Remove group">${icon('x')}</button></div>`;
+            })
+            .join('') || '<p>No device groups yet.</p>'
+        }</div>
+        <label for="groupName">Group name</label><input id="groupName" maxlength="40" placeholder="Office">
+        <label for="groupDevices">Device names (comma separated)</label><input id="groupDevices" maxlength="300" placeholder="Desk lamp, Floor lamp">
+        <button type="button" id="addGroup" class="wide">${icon('plus')} Add group</button>
         <h3>Home Assistant discovery</h3>
         <p>Reads entity names once from <code>/api/states</code> with your token. Nothing is saved until you choose Add.</p>
         <label for="haUrl">Home Assistant URL</label><input id="haUrl" maxlength="300" placeholder="http://192.168.1.20:8123">
@@ -648,6 +664,24 @@ export function renderPanel(name, s, ui) {
         setTimeout(() => URL.revokeObjectURL(url), 2000);
         notify('Exported ' + result.count + ' receipts · sha256 ' + result.sha256.slice(0, 12) + '…');
       });
+      click('#addGroup', async () => {
+        const name = $('#groupName').value.trim();
+        const deviceNames = $('#groupDevices')
+          .value.split(',')
+          .map((x) => x.trim())
+          .filter(Boolean);
+        if (!name || !deviceNames.length) throw new Error('Enter a group name and at least one device name.');
+        await request('groups', { action: 'add', name, deviceNames });
+        await refresh(true);
+        open('settings');
+        notify('Group added.');
+      });
+      for (const b of target.querySelectorAll('[data-removegroup]'))
+        b.onclick = run(async () => {
+          await request('groups', { action: 'remove', id: b.dataset.removegroup });
+          await refresh(true);
+          open('settings');
+        });
       let haCache = { url: '', token: '', entities: [] };
       click('#discoverHa', async () => {
         const url = $('#haUrl').value.trim();

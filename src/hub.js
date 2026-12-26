@@ -48,6 +48,7 @@ import { summarizeReceipts, exportReceipts, formatReceiptsSummary } from './rece
 import { createAliases } from './aliases.js';
 import { discoverEntities } from './ha.js';
 import { buildHelp } from './help.js';
+import { createGroups, normalizeGroup } from './groups.js';
 import { composeFocusReceipt, focusFacts } from './focus.js';
 import { createHostOps } from './hostops.js';
 
@@ -123,6 +124,7 @@ export function createHub(
   const mcpKey = readFileSync(mcpFile, 'utf8').trim();
   const loops = createLoops(db, save, clock);
   const aliases = createAliases({ db, save, clock: clock ? () => clock() : () => new Date() });
+  const groups = createGroups({ db, save, clock: clock ? () => clock() : () => new Date() });
   const speakers = createSpeakers({ db, save, clock });
   const push = createPush({ db, save, dir: directory, clock: clock ? () => clock() : () => new Date() });
   const governor = createGovernor({ db, save, clock: clock ? () => clock() : () => new Date() });
@@ -410,6 +412,7 @@ export function createHub(
             vault: { path: vault.getPath() },
             receiptsSummary: summarizeReceipts(db),
             aliases: aliases.list(),
+            groups: groups.list(),
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -601,6 +604,62 @@ export function createHub(
     }
     for (const r of receipts) recordReceipt({ source, ...r });
     return composeReply(receipts);
+  }
+
+  async function groupCommand(id, group, verb, brightness) {
+    const members = group.deviceIds
+      .map((did) => visibleDevices(id).find((d) => d.id === did))
+      .filter(Boolean);
+    if (!members.length) return { reply: 'That group has no devices available here.' };
+    const steps = [];
+    let askScope = null;
+    let firstScope = null;
+    for (const d of members) {
+      let mode;
+      try {
+        mode = ensureAccess(id, d.id);
+      } catch (e) {
+        return { reply: 'Nothing was changed: ' + e.message };
+      }
+      if (mode === 'ask' && !askScope) askScope = d.id;
+      if (!firstScope) firstScope = d.id;
+      const label =
+        brightness !== undefined
+          ? 'set ' + d.name + ' to ' + brightness + '%'
+          : (verb === 'on' ? 'turn on ' : 'turn off ') + d.name;
+      steps.push({ scope: d.id, label, execute: () => sendDevice(d, verb, brightness) });
+    }
+    const what =
+      brightness !== undefined ? 'set ' + group.name + ' to ' + brightness + '%' : 'turn ' + verb + ' ' + group.name;
+    const label = what.charAt(0).toUpperCase() + what.slice(1) + ' (' + members.length + ' devices)';
+    return dispatch(id, {
+      scope: askScope || firstScope,
+      forceAsk: Boolean(askScope),
+      noWrap: true,
+      source: 'group:' + group.name,
+      label,
+      phrase: what,
+      execute: () => executeSteps(id, steps, 'group:' + group.name)
+    });
+  }
+
+  function addGroupFrom(id, name, deviceNames) {
+    const devices = visibleDevices(id);
+    const cleanName = String(name || '').trim();
+    if (!cleanName) throw new InputError('Group needs a name.');
+    if (devices.some((d) => normalizeGroup(d.name) === normalizeGroup(cleanName)))
+      throw new InputError('That name is already a device. Choose another group name.');
+    const ids = [];
+    for (const raw of deviceNames) {
+      const match = devices.find((d) => normalizeGroup(d.name) === normalizeGroup(raw));
+      if (!match) throw new InputError('I could not find device “' + String(raw).trim().slice(0, 40) + '”.');
+      ids.push(match.id);
+    }
+    try {
+      return groups.add({ name: cleanName, deviceIds: ids });
+    } catch (e) {
+      throw new InputError(e.message || 'Could not add group.');
+    }
   }
 
   function plannerCapabilities() {
@@ -808,6 +867,54 @@ export function createHub(
           hasMcp: id === 'owner' && mcpClient.listServers().length > 0
         }).reply
       };
+    }
+    if (/^(?:device groups|list groups|groups|my groups)[?.!]*$/i.test(simple)) {
+      const list = groups.list();
+      if (!list.length) return { reply: 'No device groups yet. Say “create group office with desk lamp and floor lamp”.' };
+      const names = (g) =>
+        g.deviceIds
+          .map((did) => visibleDevices(id).find((d) => d.id === did)?.name)
+          .filter(Boolean)
+          .join(', ');
+      return {
+        reply:
+          'Groups: ' +
+          list
+            .slice(0, 8)
+            .map((g) => g.name + ' (' + (names(g) || 'no available devices') + ')')
+            .join('; ') +
+            '.'
+      };
+    }
+    const groupAdd = simple.match(
+      /^(?:create|make|add) (?:a )?(?:device )?group (?:called |named )?(.+?) (?:with|for|from|including)\s+(.+?)[.!]*$/i
+    );
+    if (groupAdd) {
+      const memberNames = groupAdd[2].split(/\s*(?:,|\band\b)\s*/i).map((s) => s.trim()).filter(Boolean);
+      try {
+        const item = addGroupFrom(id, groupAdd[1], memberNames);
+        return { reply: 'Group “' + item.name + '” saved with ' + item.deviceIds.length + ' device' + (item.deviceIds.length === 1 ? '' : 's') + '.' };
+      } catch (e) {
+        return { reply: e.message };
+      }
+    }
+    const groupRemove = simple.match(/^(?:remove|delete|forget) group (.+?)[.!]*$/i);
+    if (groupRemove && id === 'owner') {
+      return { reply: groups.removeByName(groupRemove[1]) ? 'Group removed.' : 'No group with that name.' };
+    }
+    const groupTurn = simple.match(/^(turn|switch) (on|off) (.+?)[.!]*$/i);
+    if (groupTurn) {
+      const group = groups.resolve(groupTurn[3]);
+      if (group) return groupCommand(id, group, groupTurn[2].toLowerCase());
+    }
+    const groupDim = simple.match(/^(?:set|dim) (.+?) to (\d{1,3})(?:%| percent)?[.!]*$/i);
+    if (groupDim) {
+      const group = groups.resolve(groupDim[1]);
+      if (group) {
+        const level = Number(groupDim[2]);
+        if (level < 1 || level > 100) return { reply: 'Choose a brightness between 1 and 100 percent.' };
+        return groupCommand(id, group, 'on', level);
+      }
     }
     const aliasBody = simple.match(/^(?:alias|correct)\s+(.+)$/i);
     if (aliasBody && id === 'owner') {
@@ -1702,6 +1809,26 @@ export function createHub(
     }
     const hostResult = await hostOps.handle(id, op, body);
     if (hostResult !== undefined) return hostResult;
+    if (op === 'groups') {
+      if (body.action === 'add') {
+        const item = addGroupFrom(
+          id,
+          body.name,
+          Array.isArray(body.deviceIds) && body.deviceIds.length
+            ? body.deviceIds.map((did) => visibleDevices(id).find((d) => d.id === did)?.name || '')
+            : Array.isArray(body.deviceNames)
+              ? body.deviceNames
+              : []
+        );
+        save();
+        return { group: item, state: state(id) };
+      }
+      if (body.action === 'remove') {
+        groups.remove(body.id);
+        return state(id);
+      }
+      return { groups: groups.list() };
+    }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
     if (op === 'mcpClient') {
       if (body.action === 'add') return { server: mcpClient.addServer({ name: body.name, url: body.url, token: body.token }), state: state(id) };
