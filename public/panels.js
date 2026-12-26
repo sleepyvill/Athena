@@ -232,6 +232,7 @@ export function renderPanel(name, s, ui) {
               check('Remember clipboard history on this PC', 'clipboardHistory', p.clipboardHistory === true) +
               check('Remember screen captions while sharing (local timeline)', 'screenTimeline', p.screenTimeline === true) +
               check('Ambient capture: keyframe + OCR while desktop sharing is on', 'ambientCapture', p.ambientCapture === true) +
+              check('House Almanac (Home Assistant state notes every 2 minutes)', 'almanac', p.almanac === true) +
               '<details><summary>Recognize additional games</summary>' +
               field(
                 'Game or process names, separated by commas',
@@ -375,6 +376,7 @@ export function renderPanel(name, s, ui) {
         clipboardHistory: $('#clipboardHistory')?.checked,
         screenTimeline: $('#screenTimeline')?.checked,
         ambientCapture: $('#ambientCapture')?.checked,
+        almanac: $('#almanac')?.checked,
         voice: +values.voice,
         speed: +values.speed,
         minutes: +values.minutes

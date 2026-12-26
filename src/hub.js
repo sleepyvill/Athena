@@ -37,6 +37,7 @@ import { skyLine } from './sky.js';
 import { createPallas } from './pallas.js';
 import { searchMemory, formatMemorySearch } from './memorysearch.js';
 import { composeStandup } from './standup.js';
+import { createAlmanac } from './almanac.js';
 
 const token = () => randomBytes(32).toString('hex');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -99,6 +100,7 @@ export function createHub(
   db.profile.clipboardHistory ??= false;
   db.profile.screenTimeline ??= false;
   db.profile.ambientCapture ??= false;
+  db.profile.almanac ??= false;
   db.receipts ??= [];
   db.skillNotes ??= {};
   db.skillSchedule ??= {};
@@ -111,6 +113,27 @@ export function createHub(
   const governor = createGovernor({ db, save, clock: clock ? () => clock() : () => new Date() });
   const acorns = createAcorns({ db, save, clock });
   const pallas = createPallas({ db, save, clock });
+  const almanac = createAlmanac({ db, save, clock });
+  let almanacTimer;
+  async function checkAlmanac(statusFn) {
+    const homes = visibleDevices('owner').filter((d) => d.type === 'home');
+    if (!homes.length && !statusFn) return 0;
+    let created = 0;
+    for (const d of homes) {
+      try {
+        const raw = statusFn ? await statusFn(d) : await sendDevice(d, 'status');
+        const state = String(raw || '').replace(/^.*?\bis\s+/i, '').replace(/\.$/, '').trim();
+        if (almanac.observe(d.id, d.name, state)) created++;
+      } catch {}
+    }
+    return created;
+  }
+  function startAlmanac() {
+    if (almanacTimer) return;
+    almanacTimer = setInterval(() => checkAlmanac().catch(() => {}), 2 * 60000);
+    almanacTimer.unref?.();
+  }
+  if (db.profile.almanac) startAlmanac();
   const mcpClient = createMcpClient({ file: join(directory, 'mcp-client.json'), clock: clock ? () => clock() : () => new Date() });
   const journal = createJournal(join(directory, 'athena.db'), { clock: clock ? () => clock() : () => new Date() });
   const dreams = createDreams({ db, save, clock });
@@ -326,6 +349,10 @@ export function createHub(
             proactive: governor.state(),
             acorns: acorns.list(),
             pallas: pallas.state(),
+            almanac: (() => {
+              const summary = almanac.state();
+              return { tracked: summary.tracked, noteCount: summary.notes, notes: almanac.list({ limit: 5 }) };
+            })(),
             sky: (() => {
               const cfg = weather.config();
               if (!Number.isFinite(cfg.lat) || !Number.isFinite(cfg.lon)) return null;
@@ -882,6 +909,14 @@ export function createHub(
         reply: hits.length ? hits.map((h) => h.title + ' — ' + h.feed).join(' · ').slice(0, 480) + '.' : 'Nothing in your feeds matches that.'
       };
     }
+    if (/^(?:what(?:'s| is) the house saying|house notes|house almanac|any house notes)[?.!]*$/i.test(simple)) {
+      const notes = almanac.list({ limit: 3 });
+      return {
+        reply: notes.length
+          ? notes.map((n) => n.text).join(' ') + '.'
+          : 'The house is quiet. Turn on House Almanac in Settings to collect notes from Home Assistant devices.'
+      };
+    }
     if (/^(?:how are you feeling|how is pallas|pallas energy|your energy)[?.!]*$/i.test(simple)) {
       const mood = pallas.state();
       return {
@@ -1257,6 +1292,14 @@ export function createHub(
       throw new InputError('Unknown timeline action.');
     }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
+    if (op === 'almanac') {
+      if (body.action === 'clear') {
+        almanac.clear();
+        return state(id);
+      }
+      if (body.action === 'poll') return { created: await checkAlmanac(), notes: almanac.list({ limit: 5 }) };
+      return { notes: almanac.list({ limit: 20 }), ...almanac.state() };
+    }
     if (op === 'memorySearch') {
       return { results: searchMemory(db, String(body.q || ''), { limit: body.limit || 10 }) };
     }
@@ -1494,24 +1537,27 @@ export function createHub(
       const clipboardHistory = body.clipboardHistory ?? db.profile.clipboardHistory ?? false;
       const screenTimeline = body.screenTimeline ?? db.profile.screenTimeline ?? false;
       const ambientCapture = body.ambientCapture ?? db.profile.ambientCapture ?? false;
+      const almanacOn = body.almanac ?? db.profile.almanac ?? false;
       check(
         typeof enabled === 'boolean' &&
           typeof gamesOnly === 'boolean' &&
           typeof pallasReactions === 'boolean' &&
           typeof clipboardHistory === 'boolean' &&
           typeof screenTimeline === 'boolean' &&
-          typeof ambientCapture === 'boolean'
+          typeof ambientCapture === 'boolean' &&
+          typeof almanacOn === 'boolean'
       );
       const reset =
         enabled !== db.profile.breaks ||
         gamesOnly !== db.profile.gamesOnly ||
         minutes !== db.profile.minutes ||
         games !== db.profile.games;
-      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline, ambientCapture };
+      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline, ambientCapture, almanac: almanacOn };
       if (clipboardHistory) clipboard.start();
       else clipboard.stop();
       if (ambientCapture) ambient?.start();
       else ambient?.stop();
+      if (almanacOn) startAlmanac();
       if (reset) breaks.reset();
     } else if (op === 'model') {
       const next = settings(body, db.config);
@@ -1585,6 +1631,9 @@ export function createHub(
     push,
     journal,
     dreams,
+    pallas,
+    almanac,
+    checkAlmanac,
     configureAmbient,
     stopAmbient() {
       ambient?.stop();
