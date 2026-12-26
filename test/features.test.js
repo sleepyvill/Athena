@@ -1000,3 +1000,18 @@ test('vault export through hub: set path, mirror inbox and journal, voice export
   assert.equal(state.vault.path, vaultDir);
   await assert.rejects(() => hub.handle('owner', 'vault', { action: 'setPath', path: join(vaultDir, 'missing') }), /does not exist/);
 });
+
+test('timeline op search and range endpoints back the Inbox UI', async (t) => {
+  const dir = temp(t);
+  const when = new Date(2026, 11, 27, 10, 0);
+  const hub = createHub(dir, '', { clock: () => when });
+  hub.capture().addTimeline({ text: 'VS Code deploy failed dialog', source: 'screen' });
+  const found = await hub.handle('owner', 'timeline', { action: 'search', q: 'DEPLOY failed', limit: 5 });
+  assert.equal(found.items.length, 1);
+  assert.match(found.items[0].text, /deploy failed/);
+  const none = await hub.handle('owner', 'timeline', { action: 'search', q: 'zzznomatch', limit: 5 });
+  assert.equal(none.items.length, 0);
+  const recent = await hub.handle('owner', 'timeline', { action: 'recent', since: +when - 2 * 3600000, limit: 5 });
+  assert.equal(recent.items.length, 1);
+  await assert.rejects(() => hub.handle('owner', 'timeline', { action: 'bogus' }), /Unknown timeline action/);
+});

@@ -2810,3 +2810,7 @@ kbd {
 #character[data-mood='drowsy'] img { filter: drop-shadow(0 0 16px #9981ff22) brightness(0.9) saturate(0.9); }
 #character[data-mood='drowsy'] .face { opacity: 0.82; }
 #character[data-mood='restless'] img { filter: drop-shadow(0 0 34px #8bb8ff66); }
+
+.timelineControls { display: flex; gap: 8px; margin: 8px 0; }
+.timelineControls input { flex: 1; min-width: 0; }
+.timelineControls select { width: auto; margin: 0; }

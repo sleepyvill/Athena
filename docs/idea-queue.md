@@ -16,7 +16,7 @@ Status key: queued / debated / building / shipped / killed. Only strong ideas st
 | 10 | `npm audit` + dependency review + security hardening pass | (d) security | shipped | 0 vulns; timing-safe MCP auth + strict extension origins shipped cycle 2 |
 | 11 | Vault markdown export (Obsidian-compatible) for memories, Inbox, journal/habits, notebook, letters | (a) external: voice-tracker/Obsidian PKM + local-first | shipped | cycle 6; writes only `<vault>/Athena/`, atomic, slug-safe, no deletes; tests cover all sections + path safety |
 | 12 | Receipts audit export (NDJSON/JSON + sha256) for actions | (d) security / trust | shipped | cycle 7; summary/export ops, Settings download, voice summary |
-| 13 | Inbox timeline search UI + ambient caption browsing | (c) UX | queued | Builder: timeline only voice/API today; Skeptic: low frequency; Judge: SHIP if compact |
+| 13 | Inbox timeline search UI + ambient caption browsing | (c) UX | shipped | cycle 9; range 2h/24h/7d + debounced search + empty states; Playwright verified |
 | 14 | Hub monolith extraction phase 1: split respond intents/ops helpers out of hub.js | (d) debt | queued | Builder: 2000+ line hub slows review; Skeptic: refactor risk without behavior change — need full tests; Judge: REWORK into small pure-module extractions + tests |
 | 15 | Voice “Close the day” check-in flow (summary + open journal + optional prompt) | (b) original | killed | duplicate of notebook + journal UI |
 | 16 | Backup snapshot export (redacted config + SQLite copy) | (d) resilience | killed | key-safety risk; .local mixes secrets |

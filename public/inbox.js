@@ -13,7 +13,15 @@ export function inboxPanel(s, tools) {
     <section id="capTools">
       <div class="row"><strong>Recent copies</strong><button type="button" id="clearClips">Clear</button></div>
       <div id="clipList"></div>
-      <div class="row"><strong>Screen timeline · last 2h</strong><button type="button" id="clearTimeline">Clear</button></div>
+      <div class="row"><strong>Screen timeline</strong><button type="button" id="clearTimeline">Clear</button></div>
+      <div class="timelineControls">
+        <input id="timelineSearch" type="search" placeholder="Search saved captions" autocomplete="off" aria-label="Search saved screen captions">
+        <select id="timelineRange" aria-label="Timeline range">
+          <option value="2">Last 2h</option>
+          <option value="24">Last 24h</option>
+          <option value="168">Last 7 days</option>
+        </select>
+      </div>
       <div id="timelineList"></div>
     </section>
   </section>`);
@@ -68,14 +76,22 @@ export function inboxPanel(s, tools) {
 
   async function loadTimeline() {
     const box = document.querySelector('#timelineList');
+    const q = document.querySelector('#timelineSearch').value.trim();
+    const hours = Number(document.querySelector('#timelineRange').value) || 2;
     try {
-      const res = await request('timeline', { action: 'recent', since: Date.now() - 2 * 3600000, limit: 10 });
-      box.innerHTML = (res.items || [])
-        .map(
-          (r) =>
-            `<article class="entry cap"><div class="entryLine"><div><strong>${esc(r.text.slice(0, 160))}</strong><small>${new Date(r.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</small></div></div></article>`
-        )
-        .join('') || '<p class="empty">No saved captions yet. Turn on Remember screen captions in Settings while sharing.</p>';
+      const res = q
+        ? await request('timeline', { action: 'search', q, limit: 20 })
+        : await request('timeline', { action: 'recent', since: Date.now() - hours * 3600000, limit: 20 });
+      box.innerHTML =
+        (res.items || [])
+          .map(
+            (r) =>
+              `<article class="entry cap"><div class="entryLine"><div><strong>${esc(r.text.slice(0, 160))}</strong><small>${new Date(r.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></div></div></article>`
+          )
+          .join('') ||
+        (q
+          ? '<p class="empty">No saved captions match that.</p>'
+          : '<p class="empty">No saved captions in this range. Turn on Remember screen captions in Settings while sharing.</p>');
     } catch {
       box.innerHTML = '';
     }
@@ -145,4 +161,10 @@ export function inboxPanel(s, tools) {
   load();
   loadClips();
   loadTimeline();
+  let tlTimer;
+  document.querySelector('#timelineSearch').oninput = () => {
+    clearTimeout(tlTimer);
+    tlTimer = setTimeout(loadTimeline, 220);
+  };
+  document.querySelector('#timelineRange').onchange = () => loadTimeline();
 }
