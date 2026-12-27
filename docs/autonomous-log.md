@@ -254,4 +254,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #38 shipped; added #41 self-check diagnostics idea → strong queued 5 (#23,#26,#39,#40,#41). README snapshot bullet updated. Live host restarted (pid 36169), `/` 200, live-check clean incl. `snapshotImportInput:1`.
 - Verdict: SHIPPED. Next: Cycle 31 — #39 clipboard search, #40 voice clipboard history, #41 self-check diagnostics, #23 receipts→Skill draft, #26 PWA share target.
 
-## Cycle 31 — pending
+## Cycle 31 — clipboard recent copies search (#39)
+
+- 15:30–15:32+08:00 (remaining ~7,380s):
+  - Debate #39: Builder — clipboard ring keeps up to 40 entries but Inbox only lists six with no way to find one; Skeptic — another control in Inbox; Judge — SHIP small labelled search input over the existing `clipboard {action:'search'}` API, debounced 180 ms, query-aware empty state, works with Save buttons.
+  - SHIPPED `e5c1361`: `public/inbox.js` adds `#clipSearch` input under Recent copies; `loadClips` sends `clipboard search` when query non-empty (list otherwise), shows “No recent copies match that.” vs “No recent copies.”, debounced oninput; Save buttons keep using the filtered `clipItems`. Walkthrough seeds two clips and verifies `clipboard-search` (only Zebra row remains) and `clipboard-search-empty`. **262/262 tests**, browser suite, walkthrough pass.
+  - Queue #39 shipped; added #42 pairing brute-force guard idea → strong queued 5 (#23,#26,#40,#41,#42). README Inbox bullet updated. Live host restarted (pid 38279), `/` 200, live-check clean incl. `clipSearchInput:1`.
+- Verdict: SHIPPED. Next: Cycle 32 — #41 self-check diagnostics (ops/hardening), #40 voice clipboard, or #42 pairing throttle.
+
+## Cycle 32 — pending
