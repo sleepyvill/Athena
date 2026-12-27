@@ -206,4 +206,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #33 shipped; added #35 untrusted content boundary for fetched links/feeds/MCP → strong queued 5 (#23,#26,#32,#34,#35). README Settings filter bullet. Live host restarted (pid 18138), `/` 200, live-check clean (0 errors, 0 bad responses).
 - Verdict: SHIPPED. Next: Cycle 25 — #23 receipt→Skill draft or #34 Inbox export / #32 PWA shortcuts.
 
-## Cycle 25 — pending
+## Cycle 25 — PWA manifest shortcuts + panel boot parameter (#32)
+
+- 15:05–15:08+08:00 (remaining ~8,870s):
+  - Debate #32: Builder — installed PWA should jump straight to daily surfaces; Skeptic — shortcuts can't carry the owner key and arbitrary panels shouldn't open from a URL; Judge — SHIP static manifest shortcuts plus allowlisted `?panel=` opening after auth, query cleaned from URL, unknown values ignored.
+  - SHIPPED `993a225`: `public/app.webmanifest` adds `shortcuts` Today/Inbox/Memory/Settings (`/?panel=…`, 192px icon); `public/app.js` reads `bootPanel = URLSearchParams(location.search).get('panel')` and after `refresh(true)` with state opens only allowlisted `today|inbox|memory|devices|settings|quick`, then `history.replaceState` strips `panel`; key hash still stripped first. Tests `test/pwa.test.js` (manifest shortcuts allowlist, icon files exist, manifest link in HTML, boot/cleanup code present). **252/252 tests**, browser suite pass.
+  - Queue #32 shipped; added #36 feed list save-to-Inbox idea → strong queued 5 (#23,#26,#34,#35,#36). README PWA shortcuts bullet. Live host restarted (pid 20249), `/` 200, live-check clean incl. `pwaShortcutBoot: {panel:'inbox', queryCleared:true}`; served manifest lists all four shortcuts.
+- Verdict: SHIPPED. Next: Cycle 26 — #34 Inbox export or #23 receipts→Skill draft / #35 untrusted boundary.
+
+## Cycle 26 — pending
