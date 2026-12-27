@@ -77,6 +77,7 @@ if (/^[0-9a-f]{64}$/.test(hash)) {
   auth = hash;
   history.replaceState({}, '', location.pathname);
 }
+const bootPanel = new URLSearchParams(location.search).get('panel');
 let state,
   panel,
   ticket,
@@ -1090,6 +1091,15 @@ async function connect() {
   }
   await refresh(true);
   if (panel === 'pair' && state) close();
+  if (bootPanel && state && !panel) {
+    const allowed = ['today', 'inbox', 'memory', 'devices', 'settings', 'quick'];
+    if (allowed.includes(bootPanel)) {
+      const clean = new URL(location.href);
+      clean.searchParams.delete('panel');
+      history.replaceState({}, '', clean.pathname + clean.search + clean.hash);
+      open(bootPanel);
+    }
+  }
 }
 connect().catch((e) => {
   if (!panel) {
