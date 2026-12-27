@@ -302,4 +302,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #40 shipped; added #47 phone privacy audit idea → strong queued 5 (#23,#26,#44,#46,#47). README clipboard + read bullets. Live host restarted (pid 46443), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 37 — #47 phone privacy audit (security), #44 Today warnings, #46 group editing, #26 PWA share target, #23 receipts→Skill draft.
 
-## Cycle 37 — pending
+## Cycle 37 — phone privacy audit for host-only voice intents (#47)
+
+- 15:49–15:54+08:00 (remaining ~6,080s):
+  - Debate #47: Builder — clipboard leak showed shared respond routes can expose host-local data to paired phones; Skeptic — don't break intended shared phone features; Judge — SHIP owner-only guards for host-local data/routes only, filter host pieces from phone standup instead of blocking standup, cover with a matrix test.
+  - SHIPPED `341a74e`: `src/hub.js` owner-only guards + host-PC replies for: screen timeline (“where was I”, “what did I do earlier”; “when did I see / search timeline for”); notebook/dreams; journal weekly review and habits; action receipts; focus receipt; vault export; away summary; watchword add/drop/list/hits; House Almanac notes; weekly letters (also accepts “read your weekly letter” phrasing); buried acorns. Standup for phones now filters `timelineRows`, `openLoops`, `dream` and `calendarNext` to empty. Test `test/phone-privacy.test.js`: seeded timeline + watchword + vault path, owner routes return data, phone gets host-PC messages for 16 intents with no timeline leak, phone standup omits screen line, phone watchword add does not register. **270/270 tests**, browser suite pass.
+  - Queue #47 shipped; added #48 MCP key rotation idea → strong queued 5 (#23,#26,#44,#46,#48). README Phone privacy bullet. Live host restarted (pid 52314), `/` 200, live-check clean (startup briefly needed >1s; second check passed).
+- Verdict: SHIPPED. Next: Cycle 38 — #44 Today self-check warning banner, #48 MCP key rotation, #46 group editing, #26 PWA share target, #23 receipts→Skill draft.
+
+## Cycle 38 — pending
