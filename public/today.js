@@ -438,7 +438,7 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
                   .slice(-84)
                   .map((c) => `<i class="${c.value > 0 ? 'on' : ''}" title="${esc(c.day)}"></i>`)
                   .join('');
-                return `<div class="entry habitRow"><div class="entryLine"><div><strong>${esc(h.name)}</strong>${h.question ? '<small>' + esc(h.question) + '</small>' : ''}</div><button type="button" data-habit="${h.id}" data-value="${h.done ? '0' : '1'}" aria-pressed="${!!h.done}" aria-label="Toggle ${esc(h.name)}">${icon(h.done ? 'circle-check' : 'circle')}</button></div><div class="heatRow" aria-hidden="true">${cells}</div></div>`;
+                return `<div class="entry habitRow"><div class="entryLine"><div><strong>${esc(h.name)}</strong>${h.question ? '<small>' + esc(h.question) + '</small>' : ''}</div><button type="button" data-habit="${h.id}" data-value="${h.done ? '0' : '1'}" aria-pressed="${!!h.done}" aria-label="Toggle ${esc(h.name)}">${icon(h.done ? 'circle-check' : 'circle')}</button><button type="button" data-habitremove="${esc(h.id)}" aria-label="Remove habit ${esc(h.name)}">${icon('trash-2')}</button></div><div class="heatRow" aria-hidden="true">${cells}</div></div>`;
               })
               .join('') +
             `<button type="button" class="wide" data-habitadd="1">${icon('plus')} Add habit</button>` +
@@ -493,6 +493,17 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
       if (b.dataset.acorn) {
         request('acorns', { action: 'dig', id: b.dataset.acorn })
           .then((res) => { if (res?.text) notify(res.text); return refresh(true); })
+          .catch((err) => notify(err.message));
+        return;
+      }
+      if (b.dataset.habitremove) {
+        const habit = (data.journal?.habits || []).find((h) => h.id === b.dataset.habitremove);
+        if (!confirm('Remove habit “' + (habit?.name || 'this habit') + '”? Past check-ins stay in the journal export.')) return;
+        request('journal', { action: 'habitArchive', id: b.dataset.habitremove })
+          .then(() => {
+            notify('Habit removed.');
+            return refresh(true);
+          })
           .catch((err) => notify(err.message));
         return;
       }
