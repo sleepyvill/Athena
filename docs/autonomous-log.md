@@ -310,4 +310,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #47 shipped; added #48 MCP key rotation idea → strong queued 5 (#23,#26,#44,#46,#48). README Phone privacy bullet. Live host restarted (pid 52314), `/` 200, live-check clean (startup briefly needed >1s; second check passed).
 - Verdict: SHIPPED. Next: Cycle 38 — #44 Today self-check warning banner, #48 MCP key rotation, #46 group editing, #26 PWA share target, #23 receipts→Skill draft.
 
-## Cycle 38 — pending
+## Cycle 38 — Today self-check warning banner (#44)
+
+- 15:55–15:58+08:00 (remaining ~5,840s):
+  - Debate #44: Builder — users rarely open Settings so missing models/feed failures go unnoticed; Skeptic — banners nag; Judge — SHIP owner-only banner fetched on Today open, only when `report.ok === false` with warnings, up to 2 warnings, Open self-check + Dismiss per browser session, no banner on phones.
+  - SHIPPED `5881a82`: `public/today.js` Today template adds `#selfCheckBanner` (`role="status"`, hidden, styled `.selfCheckBanner` in `public/style.css`); panel() after draw requests `selfcheck {action:'run'}` when `data.owner` and not session-dismissed, renders warnings + buttons (`#selfCheckOpen` opens Settings, `#selfCheckDismiss` hides and writes `sessionStorage.athenaSelfCheckDismissed`). Walkthrough intercepts `/api/selfcheck` with mocked warning report and verifies `today-selfcheck-banner` + `today-selfcheck-dismiss`, zero page errors/bad responses. **270/270 tests**, browser suite pass, live-check clean.
+  - Queue #44 shipped; added #49 deep-link idea → strong queued 5 (#23,#26,#46,#48,#49). README self-check bullet. Live host restarted (pid 57299), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 39 — #48 MCP key rotation (security), #46 group editing, #26 PWA share target, #23 receipts→Skill draft, #49 deep-link polish.
+
+## Cycle 39 — pending
