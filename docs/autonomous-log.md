@@ -278,4 +278,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #42 shipped; added #44 Today self-check warning idea → strong queued 5 (#23,#26,#40,#43,#44). README pairing paragraph. Live host restarted (pid 42574), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 34 — #43 MCP diagnostics tool, #40 voice clipboard, #26 PWA share target, #23 receipts→Skill draft, #44 Today warnings.
 
-## Cycle 34 — pending
+## Cycle 34 — MCP diagnostics tool (#43)
+
+- 15:40–15:42+08:00 (remaining ~6,810s):
+  - Debate #43: Builder — connected MCP clients should be able to read host health; Skeptic — information exposure risk; Judge — SHIP read-only `athena_diagnostics` delegating to the same allowlisted owner self-check report, no new data.
+  - SHIPPED `d5a017f`: `src/mcp.js` adds `athena_diagnostics` tool definition (empty args schema) and handler calling owner `selfcheck {action:'run'}` returning the JSON report as text content. Test `test/selfcheck.test.js` covers tools/list includes tool, tools/call returns parseable report with counts/engines/warnings and no dir path or ownerKey. **266/266 tests**, browser suite pass.
+  - Queue #43 shipped; added #45 vault sync status idea → strong queued 5 (#23,#26,#40,#44,#45). README MCP server bullet. Live host restarted (pid 43775), `/` 200, live-check clean, live `/mcp` `athena_diagnostics` with `.local/mcp.key` returned `{status:200, ok:true, inbox:0, engines:6, warnings:0}`.
+- Verdict: SHIPPED. Next: Cycle 35 — #45 vault sync status, #40 voice clipboard, #44 Today warnings, #26 PWA share target, #23 receipts→Skill draft.
+
+## Cycle 35 — pending
