@@ -422,4 +422,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #61 shipped; added #62 voice journal note idea → strong queued 5 (#23,#26,#55,#58,#62). README journal bullet. Live host restarted (pid 102872), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 52 — #62 voice journal note, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 52 — pending
+## Cycle 52 — voice journal note command (#62)
+
+- 16:41–16:43+08:00 (remaining ~3,160s):
+  - Debate #62: Builder — completes voice journal trio; Skeptic — must not clash with Inbox “note that …”; Judge — SHIP explicit journal wording only, owner-only, stores via journal.setNote, no Inbox capture.
+  - SHIPPED `8705462`: `src/hub.js` journalNote regex (`journal note[: ]`, `note in my/the journal`, `add a journal note`, `write in my/the journal`) saves trimmed note via `journal.setNote`, replies “Journal note saved.”; phones get Journal host-PC message. Test `test/journal.test.js`: saves “walked the dog”, overwrites via “note in my journal slept early”, Inbox stays empty, phone blocked and note unchanged. **279/279 tests**, browser suite pass.
+  - Queue #62 shipped; added #63 voice journal read idea → strong queued 5 (#23,#26,#55,#58,#63). README journal bullet. Live host restarted (pid 104872), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 53 — #63 voice journal read, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 53 — pending
