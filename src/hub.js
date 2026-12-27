@@ -50,6 +50,7 @@ import { discoverEntities } from './ha.js';
 import { buildHelp } from './help.js';
 import { createGroups, normalizeGroup } from './groups.js';
 import { formatHouse, parseStatusReply } from './house.js';
+import { extractHashtags, mergeTags } from './hashtags.js';
 import { composeFocusReceipt, focusFacts } from './focus.js';
 import { createHostOps } from './hostops.js';
 
@@ -1039,7 +1040,13 @@ export function createHub(
       return { reply: 'Your name is ' + db.profile.name + '.' };
     const noteMatch = simple.match(/^(?:note that|make a note(?: that)?|note down|write down)[: ]+(.+)$/i);
     if (noteMatch) {
-      capture().add({ space: 'shared', kind: 'note', body: noteMatch[1], source: 'voice' });
+      capture().add({
+        space: 'shared',
+        kind: 'note',
+        body: noteMatch[1],
+        tags: mergeTags('', extractHashtags(noteMatch[1])),
+        source: 'voice'
+      });
       save();
       return { reply: 'Saved to your inbox.' };
     }
@@ -1745,7 +1752,8 @@ export function createHub(
           text = page.text;
           kind = 'link';
         }
-        const item = store.add({ space: sp, kind, title: finalTitle, body: text, url: finalUrl, tags, source });
+        const tagText = kind === 'note' ? mergeTags(tags, extractHashtags(text)) : mergeTags(tags, []);
+        const item = store.add({ space: sp, kind, title: finalTitle, body: text, url: finalUrl, tags: tagText, source });
         save();
         return { item, inbox: store.count({ space: sp }) };
       }

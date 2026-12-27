@@ -147,6 +147,9 @@ export function createCapture(file, { clock = () => new Date() } = {}) {
     get: db.prepare('SELECT * FROM captures WHERE id = ? AND space = ?'),
     remove: db.prepare('DELETE FROM captures WHERE id = ? AND space = ?'),
     list: db.prepare('SELECT id, kind, title, url, tags, created, source, substr(body,1,220) AS preview FROM captures WHERE space = ? ORDER BY created DESC, id DESC LIMIT ?'),
+    listTag: db.prepare(
+      "SELECT id, kind, title, url, tags, created, source, substr(body,1,220) AS preview FROM captures WHERE space = ? AND tags LIKE ? ORDER BY created DESC, id DESC LIMIT ?"
+    ),
     count: db.prepare('SELECT COUNT(*) AS n FROM captures WHERE space = ?'),
     search: db.prepare(
       `SELECT c.id, c.kind, c.title, c.url, c.tags, c.created, c.source,
@@ -167,7 +170,13 @@ export function createCapture(file, { clock = () => new Date() } = {}) {
   function add({ space = 'shared', kind = 'note', title, body, url, tags = '', source = 'ui' } = {}) {
     if (!KINDS.has(kind)) throw new Error('Unknown capture kind.');
     const clean = String(body || '').trim().slice(0, MAX_BODY);
-    const cleanTitle = String(title || clean.split('\n')[0] || 'Note').trim().slice(0, 200) || 'Note';
+    const rawTitle = String(title || clean.split('\n')[0] || 'Note').trim();
+    const cleanTitle =
+      rawTitle
+        .replace(/(?:^|\s)#[\p{L}\p{N}_-]{1,24}(?=\s|$)/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 200) || 'Note';
     const cleanTags = Array.isArray(tags)
       ? tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 8).join(',')
       : String(tags || '').toLowerCase().slice(0, 120);
@@ -182,9 +191,10 @@ export function createCapture(file, { clock = () => new Date() } = {}) {
   function search(q, { space = 'shared', tag = '', limit = 30 } = {}) {
     const terms = String(q || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
     const cap = Math.max(1, Math.min(100, Number(limit) || 30));
-    if (!terms.length) return stmt.list.all(String(space), cap);
+    const tagFilter = tag ? String(tag).toLowerCase().replace(/^#+/, '') : '';
+    if (!terms.length)
+      return tagFilter ? stmt.listTag.all(String(space), '%' + tagFilter + '%', cap) : stmt.list.all(String(space), cap);
     const match = terms.slice(0, 12).map((t) => '"' + t.replace(/"/g, '') + '"*').join(' ');
-    const tagFilter = tag ? String(tag).toLowerCase() : '';
     return stmt.search.all(match, String(space), tagFilter, tagFilter ? '%' + tagFilter + '%' : '', cap);
   }
 

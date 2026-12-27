@@ -8,6 +8,7 @@ export function inboxPanel(s, tools) {
     </form>
     <label for="capSearch">Search</label>
     <input id="capSearch" type="search" placeholder="Search notes and links" autocomplete="off">
+    <input id="capTag" type="search" placeholder="#hashtag filter" autocomplete="off" aria-label="Filter by hashtag">
     <div class="row"><small id="capCount">${s.inbox ?? 0} saved</small></div>
     <div id="capList"></div>
     <section id="capTools">
@@ -97,14 +98,19 @@ export function inboxPanel(s, tools) {
     }
   }
 
-  async function load(q = '') {
+  async function load(q = '', tag = '') {
     try {
-      const result = await request('capture', q ? { action: 'search', q, limit: 50 } : { action: 'list', limit: 50 });
+      const result = await request(
+        'capture',
+        q || tag ? { action: 'search', q, tag, limit: 50 } : { action: 'list', limit: 50 }
+      );
       draw(result.items || []);
     } catch (e) {
       notify(e.message);
     }
   }
+  const currentQuery = () => document.querySelector('#capSearch').value.trim();
+  const currentTag = () => document.querySelector('#capTag').value.trim();
   document.querySelector('#clearClips').onclick = async () => {
     try {
       await request('clipboard', { action: 'clear' });
@@ -133,6 +139,7 @@ export function inboxPanel(s, tools) {
       await request('capture', isLink ? { action: 'add', kind: 'link', url: text } : { action: 'add', kind: 'note', text });
       field.value = '';
       document.querySelector('#capSearch').value = '';
+      document.querySelector('#capTag').value = '';
       await load();
       notify('Saved.');
     } catch (err) {
@@ -140,11 +147,12 @@ export function inboxPanel(s, tools) {
     }
   };
 
-  document.querySelector('#capSearch').oninput = (e) => {
+  const reFilter = () => {
     clearTimeout(timer);
-    const q = e.target.value.trim();
-    timer = setTimeout(() => load(q), 220);
+    timer = setTimeout(() => load(currentQuery(), currentTag()), 220);
   };
+  document.querySelector('#capSearch').oninput = reFilter;
+  document.querySelector('#capTag').oninput = reFilter;
 
   list.onclick = async (e) => {
     const button = e.target.closest('button[data-del]');
@@ -152,7 +160,7 @@ export function inboxPanel(s, tools) {
     if (!confirm('Delete this saved item?')) return;
     try {
       await request('capture', { action: 'delete', id: button.dataset.del });
-      await load(document.querySelector('#capSearch').value.trim());
+      await load(currentQuery(), currentTag());
     } catch (err) {
       notify(err.message);
     }
