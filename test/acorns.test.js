@@ -394,3 +394,37 @@ test('default clock and missing save work without options', (t) => {
   assert.throws(() => createAcorns({}), /database/i);
   assert.throws(() => acorns.due('bad date'), /Invalid date/);
 });
+
+test('acorn voice burying supports for-when-I-say phrases and loop keywords through hub', async (t) => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { createHub } = await import('../src/hub.js');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-acorn-voice-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir);
+
+  const phraseBury = await hub.handle('owner', 'ask', {
+    text: 'bury the launch code for when I say open sesame'
+  });
+  assert.match(phraseBury.reply, /Buried\. Say “open sesame”/);
+  const opened = await hub.handle('owner', 'ask', { text: 'open sesame' });
+  assert.match(opened.reply, /An acorn opened: “the launch code”/);
+
+  await hub.handle('owner', 'loops', { action: 'add', text: 'deploy the release' });
+  let state = await hub.handle('owner', 'state', {});
+  const loop = state.loops.items.find((l) => l.text.includes('deploy'));
+  assert.ok(loop);
+  const loopBury = await hub.handle('owner', 'ask', {
+    text: 'bury the secret note for when the loop deploy closes'
+  });
+  assert.match(loopBury.reply, /Buried\. It opens when the “deploy” loop closes/);
+  let acornsState = (await hub.handle('owner', 'state', {})).acorns;
+  assert.equal(acornsState.some((a) => a.state === 'released'), false);
+  await hub.handle('owner', 'loops', { action: 'close', id: loop.id, version: loop.version });
+  acornsState = (await hub.handle('owner', 'state', {})).acorns;
+  const released = acornsState.find((a) => a.state === 'released' && String(a.preview || '').includes('secret note'));
+  assert.ok(released, 'loop close releases matching acorn');
+  const bad = await hub.handle('owner', 'ask', { text: 'bury x for when I say a' });
+  assert.match(bad.reply, /Phrase must be/i);
+});

@@ -1580,10 +1580,27 @@ export function createHub(
       const acorn = acorns.bury(buryDays[1], { type: 'days', days: Number(buryDays[2]) });
       return { reply: 'Buried. It surfaces in ' + buryDays[2] + ' days.' };
     }
-    const buryPhrase = simple.match(/^bury (?:this |a note )?(?:[:,]?\s*)?(.+?)\s+until i say\s+["'“]?(.+?)["'”]?[.!]*$/i);
+    const buryPhrase = simple.match(
+      /^bury (?:this |a note )?(?:[:,]?\s*)?(.+?)\s+(?:until i say|(?:for )?when i say)\s+["'“]?(.+?)["'”]?[.!]*$/i
+    );
     if (buryPhrase) {
-      acorns.bury(buryPhrase[1], { type: 'phrase', phrase: buryPhrase[2] });
-      return { reply: 'Buried. Say “' + buryPhrase[2] + '” when it is time.' };
+      try {
+        acorns.bury(buryPhrase[1], { type: 'phrase', phrase: buryPhrase[2] });
+        return { reply: 'Buried. Say “' + buryPhrase[2] + '” when it is time.' };
+      } catch (e) {
+        return { reply: e.message || 'Could not bury that acorn.' };
+      }
+    }
+    const buryLoop = simple.match(
+      /^bury (?:this |a note )?(?:[:,]?\s*)?(.+?)\s+(?:for when|until|when)\s+(?:the\s+)?loop\s+["'“]?(.+?)["'”]?\s+closes[.!]*$/i
+    );
+    if (buryLoop) {
+      try {
+        acorns.bury(buryLoop[1], { type: 'loop', keyword: buryLoop[2] });
+        return { reply: 'Buried. It opens when the “' + buryLoop[2].trim().toLowerCase() + '” loop closes.' };
+      } catch (e) {
+        return { reply: e.message || 'Could not bury that acorn.' };
+      }
     }
     const briefSet = simple.match(/^(?:set|schedule|enable) (?:my |the )?(?:morning |daily )?brief (?:at|to|for) (\d{1,2})(?::(\d{2}))?\s*(am|pm)?[.!]*$/i);
     if (briefSet) {

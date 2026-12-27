@@ -119,7 +119,7 @@ export function createLoops(db, save, clock = () => new Date()) {
   function change(id, body) {
     const item = data.items.find((x) => x.id === id);
     if (!item) throw new Error('That loop is gone.');
-    if (body.version !== undefined && body.version !== item.version) throw new Error('That loop changed. Reopen it.');
+    if (body.version !== undefined && Number(body.version) !== (item.version || 0)) throw new Error('That loop changed. Reopen it.');
     const action = body.action;
     if (action === 'keep') item.state = 'open';
     else if (action === 'drop') item.state = 'dropped';
