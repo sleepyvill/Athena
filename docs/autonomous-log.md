@@ -454,4 +454,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #65 shipped; added #66 count-habit increment voice idea → strong queued 5 (#23,#26,#55,#58,#66). README journal bullet. Live host restarted (pid 117891; startup takes >2s under load), `/` 200 on second check, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 56 — #66 count habit increment, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 56 — pending
+## Cycle 56 — voice count habit increment logging (#66)
+
+- 16:55–16:57+08:00 (remaining ~2,340s):
+  - Debate #66: Builder — count habits jumped straight to target; partial progress via voice is natural; Skeptic — false positives in generic “add 2 …”; Judge — SHIP exact habit-name match owner-only inside pre-agenda block, number or word 1–10, clamp to target, target notice, yes/no hint.
+  - SHIPPED `bb11fb3`: `src/hub.js` owner block adds habitIncrement regex (`log|add|record N|word [of] [habit] Name [today]`), maps words one–ten, count habits update `current + amount` clamped to target with reply “Logged N for “X” — x/target.”; at-target reply; yes/no habit hint; unmatched phrases fall through to agenda. Test `test/journal.test.js`: log 2 Water → 2/3 not done, add one Water → 3/3 done, log 1 Water → at-target notice, log 1 Stretch → yes/no hint. **282/282 tests**, browser suite pass (clean first try).
+  - Queue #66 shipped; added #67 dig-ready-acorns voice idea → strong queued 5 (#23,#26,#55,#58,#67). README journal bullet. Live host restarted (pid 120435), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 57 — #67 dig ready acorns, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 57 — pending
