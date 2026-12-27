@@ -198,4 +198,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #30 shipped; added #34 Inbox export idea → strong queued 5 (#23,#26,#32,#33,#34). README settings snapshot bullet. Live host restarted (pid 12645), `/` 200, live-check clean incl. `snapshotDownload: {found:true, filename:'athena-settings-snapshot.json', valid:true, noSecrets:true, bytes:747}`.
 - Verdict: SHIPPED. Next: Cycle 24 — #33 Settings quick filter or #23 receipts→Skill draft.
 
-## Cycle 24 — pending
+## Cycle 24 — Settings quick filter (#33)
+
+- 15:01–15:04+08:00 (remaining ~9,070s):
+  - Debate #33: Builder — Settings has 22 sections and a long scroll; Skeptic — hidden controls could confuse; Judge — SHIP client-side filter only, type-to-filter, live match count + empty state, clearing restores all, navigation buttons stay visible, labelled input.
+  - SHIPPED `69faa72`: `public/panels.js` Settings adds **Filter settings** `#settingsFilter` search input + `#settingsFilterStatus` live region; script groups direct children under each top-level `h3`, hides non-matching groups via `hidden` attribute when typing, matches section text, reports “N of M settings sections match …” / “No settings sections match …”, clears cleanly; top nav buttons untouched. Verified in `.local/walkthrough.mjs` (`settings-filter`, `settings-filter-none`, `settings-filter-clear` all pass) and live-check (`matchVisible:true, otherHidden:true, status:'1 of 22 settings sections match “vault”.', restored:true`). **251/251 tests**, browser suite pass.
+  - Queue #33 shipped; added #35 untrusted content boundary for fetched links/feeds/MCP → strong queued 5 (#23,#26,#32,#34,#35). README Settings filter bullet. Live host restarted (pid 18138), `/` 200, live-check clean (0 errors, 0 bad responses).
+- Verdict: SHIPPED. Next: Cycle 25 — #23 receipt→Skill draft or #34 Inbox export / #32 PWA shortcuts.
+
+## Cycle 25 — pending
