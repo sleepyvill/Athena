@@ -133,7 +133,7 @@ export function createHub(
   db.skillSchedule ??= {};
   const mcpFile = join(directory, 'mcp.key');
   if (!existsSync(mcpFile)) writeFileSync(mcpFile, token(), { flag: 'wx', mode: 0o600 });
-  const mcpKey = readFileSync(mcpFile, 'utf8').trim();
+  let mcpKey = readFileSync(mcpFile, 'utf8').trim();
   const loops = createLoops(db, save, clock);
   const aliases = createAliases({ db, save, clock: clock ? () => clock() : () => new Date() });
   const groups = createGroups({ db, save, clock: clock ? () => clock() : () => new Date() });
@@ -2052,6 +2052,18 @@ export function createHub(
       if (body.action === 'call') return await mcpClient.call(body.serverId, body.tool, body.args || {});
       throw new InputError('Unknown MCP client action.');
     }
+    if (op === 'mcpKey') {
+      if (body.action !== 'rotate') throw new InputError('Unknown MCP key action.');
+      const nextKey = token();
+      const nextFile = mcpFile + '.new';
+      writeFileSync(nextFile, nextKey, { mode: 0o600 });
+      renameSync(nextFile, mcpFile);
+      try {
+        chmodSync(mcpFile, 0o600);
+      } catch {}
+      mcpKey = nextKey;
+      return { rotated: true, key: nextKey };
+    }
     if (op === 'ambient') {
       if (body.action === 'list') return { items: ambient?.list({ limit: body.limit || 20 }) || [], status: ambient?.status() || { running: false, count: 0 } };
       if (body.action === 'search') return { items: ambient?.search(body.q, { limit: body.limit || 20 }) || [] };
@@ -2388,7 +2400,9 @@ export function createHub(
     checkSkillSchedules,
     mcp,
     mcpClient,
-    mcpKey,
+    get mcpKey() {
+      return mcpKey;
+    },
     timeline(text, source) {
       scanWatchwords(text);
       if (db.profile.screenTimeline !== true) return null;

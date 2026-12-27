@@ -294,7 +294,9 @@ export function renderPanel(name, s, ui) {
         }</div>
         <button type="button" id="reloadSkills" class="wide">${icon('refresh-cw')} Reload skills</button>
         <h3>MCP server</h3>
-        <p>Local endpoint <code>http://127.0.0.1:47831/mcp</code> (loopback only). Clients authenticate with the bearer key in <code>.local/mcp.key</code>. Exposes Today, memory, Inbox, loops, weather, calendar, device list and skill list tools.</p>
+        <p>Local endpoint <code>http://127.0.0.1:47831/mcp</code> (loopback only). Clients authenticate with the bearer key in <code>.local/mcp.key</code>. Exposes Today, memory, Inbox, loops, weather, calendar, device list, skill list and diagnostics tools.</p>
+        <button type="button" id="rotateMcpKey" class="wide">${icon('refresh-cw')} Rotate MCP key</button>
+        <small id="mcpKeyStatus" role="status"></small>
         <h3>Watchtower</h3>
         <div class="row"><label><input type="checkbox" id="proactiveOn" ${s.proactive?.enabled !== false ? 'checked' : ''}> Proactive pushes</label></div>
         <label for="quietStart">Quiet from</label><input id="quietStart" type="time" value="${escape(s.proactive?.quietStart || '22:00')}">
@@ -735,6 +737,21 @@ export function renderPanel(name, s, ui) {
         open('settings');
         notify('Imported snapshot · ' + result.counts.aliases + ' aliases, ' + result.counts.watchwords + ' watchwords.');
       });
+      if ($('#rotateMcpKey'))
+        click('#rotateMcpKey', async () => {
+          if (
+            !confirm(
+              'Rotate the MCP bearer key? Connected MCP clients will stop working until you give them the new key.'
+            )
+          ) {
+            notify('MCP key unchanged.');
+            return;
+          }
+          const result = await request('mcpKey', { action: 'rotate' });
+          const statusEl = $('#mcpKeyStatus');
+          if (statusEl) statusEl.textContent = 'New MCP key: ' + result.key + ' — copy now; also saved to .local/mcp.key';
+          notify('MCP key rotated.');
+        });
       if ($('#runSelfCheck'))
         click('#runSelfCheck', async () => {
           const result = await request('selfcheck', { action: 'run' });
