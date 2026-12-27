@@ -190,4 +190,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #31 shipped; added #33 Settings quick filter → strong queued 5 (#23,#26,#30,#32,#33). README timeline bullet updated. Live host restarted (pid 10508), `/` 200, live-check clean incl. `#f-timelineDays` field value 0 min 0 max 90.
 - Verdict: SHIPPED. Next: Cycle 23 — #23 receipt→Skill draft or #30 settings snapshot.
 
-## Cycle 23 — pending
+## Cycle 23 — non-secret settings snapshot export (#30)
+
+- 14:57–15:01+08:00 (remaining ~9,270s):
+  - Debate #30: Builder — moving PCs means re-setup; Skeptic — snapshot could leak API keys/tokens/URLs/content; Judge — SHIP export-only strict allowlist, no import yet, owner-only op, device names/types only, routines names only.
+  - SHIPPED `92957b8`: `src/snapshot.js` `buildSettingsSnapshot` (`athena.settings.snapshot` v1) exports exportedAt, sanitized profile prefs, model provider/name/localFallback, devices `{name,type}`, aliases, groups `{name,devices count}`, active watchwords, skills `{slug,name,valid}`, `ask`/`off` skill permissions, routine names; excludes keys/url/session/tokens/entities/routine paths/notes/content. `src/hostops.js` owner op `snapshot {action:'export'}` with `skills` getter + `routines` passed from hub; unknown action rejected. `public/panels.js` Settings → **Download settings snapshot (JSON)** button (`#downloadSnapshot`, `icon('save')`). Tests `test/snapshot.test.js`: secret-leak assertions on unit + hub path, malformed input defaults, phone rejected, bad action. **251/251 tests**, browser suite pass.
+  - Queue #30 shipped; added #34 Inbox export idea → strong queued 5 (#23,#26,#32,#33,#34). README settings snapshot bullet. Live host restarted (pid 12645), `/` 200, live-check clean incl. `snapshotDownload: {found:true, filename:'athena-settings-snapshot.json', valid:true, noSecrets:true, bytes:747}`.
+- Verdict: SHIPPED. Next: Cycle 24 — #33 Settings quick filter or #23 receipts→Skill draft.
+
+## Cycle 24 — pending
