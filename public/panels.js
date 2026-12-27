@@ -347,10 +347,19 @@ export function renderPanel(name, s, ui) {
         <h3>Feeds</h3>
         <div id="feedList">${
           (s.feedList || [])
-            .map(
-              (f) =>
-                `<div class="row">${escape(f.name)}<small>${f.count ?? 0} items${f.error ? ' · ' + escape(f.error) : ''}</small><button type="button" data-removefeed="${escape(f.id)}" aria-label="Remove ${escape(f.name)}">${icon('x')}</button></div>`
-            )
+            .map((f) => {
+              const when = f.lastFetch
+                ? new Date(f.lastFetch).toLocaleString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit'
+                  })
+                : 'never refreshed';
+              return `<div class="row"><div><strong>${escape(f.name)}</strong><small>${f.count ?? 0} items · ${escape(when)}${
+                f.error ? ' · ' + escape(String(f.error).slice(0, 120)) : ''
+              }</small></div><button type="button" data-removefeed="${escape(f.id)}" aria-label="Remove ${escape(f.name)}">${icon('x')}</button></div>`;
+            })
             .join('') || '<p>No feeds yet.</p>'
         }</div>
         <label for="feedUrl">RSS or Atom URL</label><input id="feedUrl" placeholder="https://example.com/feed.xml">
