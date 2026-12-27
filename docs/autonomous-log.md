@@ -342,4 +342,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #49 shipped; added #52 MCP client test-connection idea → strong queued 5 (#23,#26,#50,#51,#52). README self-check bullet. Live host restarted (pid 74386), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 42 — #50 feeds status, #51 habit removal, #52 MCP client test button, #26 PWA share target, #23 receipts→Skill draft.
 
-## Cycle 42 — pending
+## Cycle 42 — feed status rows with last refresh time (#50)
+
+- 16:10–16:14+08:00 (remaining ~4,860s):
+  - Debate #50: Builder — feed errors and staleness lack context in Settings; Skeptic — avoid clutter and secret URL echoes; Judge — SHIP name strong + item count · formatted last refresh or “never refreshed” · error detail capped 120 chars; underlying `listFeeds` already exposes `lastFetch`/`error`.
+  - SHIPPED `36331e1`: `public/panels.js` Feeds list rows now render bold feed name, `N items · [date] or never refreshed`, and truncated error detail, keeping remove button/aria-label. Walkthrough seeded feed asserts `feed-last-refresh` (“Walk Feed · 1 items · Dec 27, 4:11 PM”). **273/273 tests**, walkthrough + browser suite pass (browser suite slow ~3 min this run; backgrounded and completed). README Feeds bullet.
+  - Queue #50 shipped; added #53 Today Copy brief idea → strong queued 5 (#23,#26,#51,#52,#53). Live host restarted (pid 80045), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 43 — #51 habit removal, #52 MCP test connection, #53 copy brief, #26 PWA share target, #23 receipts→Skill draft.
+
+## Cycle 43 — pending
