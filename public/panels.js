@@ -179,6 +179,9 @@ export function renderPanel(name, s, ui) {
     html(`<button class="wide" id="modelPage">${icon('cpu')}${escape(s.config.model)}${icon('chevron-right')}</button>
       ${wide('sharingPage', icon('eye') + ' Screen & camera' + icon('chevron-right'), false)}
       ${s.owner ? wide('learningPage', icon('brain') + ' Learning preferences' + icon('chevron-right'), false) : ''}
+      <label for="settingsFilter">Filter settings</label>
+      <input id="settingsFilter" type="search" placeholder="Type to filter sections (e.g. vault, feeds, timeline)" autocomplete="off">
+      <small id="settingsFilterStatus" role="status" aria-live="polite"></small>
       <h3>Voice & conversation</h3>
       ${
         s.engines.wake && s.engines.hearing
@@ -820,6 +823,37 @@ export function renderPanel(name, s, ui) {
         await save('profile', profile());
         notify('Settings saved.');
       });
+      const filterInput = $('#settingsFilter');
+      const filterStatus = $('#settingsFilterStatus');
+      const groups = [];
+      let group = null;
+      for (const child of target.children) {
+        if (child === filterInput || child === filterStatus) continue;
+        if (child.tagName === 'H3') {
+          group = { nodes: [child] };
+          groups.push(group);
+        } else if (group) {
+          group.nodes.push(child);
+        }
+      }
+      filterInput.oninput = () => {
+        const raw = filterInput.value.trim();
+        const q = raw.toLowerCase();
+        if (!q) {
+          for (const g of groups) for (const n of g.nodes) n.hidden = false;
+          filterStatus.textContent = '';
+          return;
+        }
+        let matched = 0;
+        for (const g of groups) {
+          const ok = g.nodes.some((n) => (n.textContent || '').toLowerCase().includes(q));
+          if (ok) matched++;
+          for (const n of g.nodes) n.hidden = !ok;
+        }
+        filterStatus.textContent = matched
+          ? matched + ' of ' + groups.length + ' settings sections match “' + raw + '”.'
+          : 'No settings sections match “' + raw + '”.';
+      };
     }
   } else if (name === 'camera' || name === 'screen') {
     const desktop = awareness.desktop();
