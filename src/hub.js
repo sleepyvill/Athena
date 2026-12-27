@@ -1320,6 +1320,19 @@ export function createHub(
         reply: bits.length ? 'Today: ' + bits.join('; ') + '.' : 'Nothing logged in today’s journal yet.'
       };
     }
+    if (
+      /^(?:how is my (?:energy|mood)|what(?:'s| is) my (?:energy|mood)|my (?:energy|mood)(?: today)?|how am i feeling)[?.!]*$/i.test(
+        simple
+      )
+    ) {
+      if (id !== 'owner') return { reply: 'Journal is only available on the host PC.' };
+      const view = journal.today();
+      const bits = [];
+      if (view.mood) bits.push('mood ' + view.mood + '/5');
+      if (view.energy) bits.push('energy ' + view.energy + '/5');
+      if (view.note) bits.push('note: “' + view.note.slice(0, 200) + '”');
+      return { reply: bits.length ? bits.join('; ') + '.' : 'Nothing logged today yet.' };
+    }
     if (/^(?:do (?:that|it) again|repeat (?:that|it)(?: action)?|do that once more|again)[.!]*$/i.test(simple)) {
       const last = db.lastAction;
       if (!last) return { reply: 'Nothing to repeat yet.' };

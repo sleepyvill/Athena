@@ -637,3 +637,25 @@ test('voice count habit logging increments by number or word and clamps to targe
   res = await hub.handle('owner', 'ask', { text: 'log 1 Stretch' });
   assert.match(res.reply, /yes\/no habit/);
 });
+
+test('voice energy/mood readout returns short summary owner-only', async (t) => {
+  const { createHub } = await import('../src/hub.js');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-journal-readout-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir, 'https://phone.example');
+  let res = await hub.handle('owner', 'ask', { text: 'how is my energy' });
+  assert.match(res.reply, /Nothing logged today yet/);
+  await hub.handle('owner', 'ask', { text: 'mood 3' });
+  await hub.handle('owner', 'ask', { text: 'energy 5' });
+  await hub.handle('owner', 'ask', { text: 'journal note: long walk' });
+  res = await hub.handle('owner', 'ask', { text: 'how is my energy' });
+  assert.equal(res.reply, 'mood 3/5; energy 5/5; note: “long walk”.');
+  res = await hub.handle('owner', 'ask', { text: "what's my mood" });
+  assert.match(res.reply, /mood 3\/5/);
+  res = await hub.handle('owner', 'ask', { text: 'how am I feeling' });
+  assert.match(res.reply, /energy 5\/5/);
+  const code = (await hub.handle('owner', 'code', {})).code;
+  const phone = hub.authenticate(hub.pair(code, 'Phone').key, true);
+  const pr = await hub.handle(phone, 'ask', { text: 'how is my energy' });
+  assert.match(pr.reply, /only available on the host PC/);
+});
