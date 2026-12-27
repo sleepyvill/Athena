@@ -382,4 +382,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #53 shipped; added #57 Web Share brief idea → strong queued 5 (#23,#26,#55,#56,#57). README Today intro. Live host restarted (pid 93077), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 47 — #56 acorn phrase burying, #57 share brief, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 47 — pending
+## Cycle 47 — acorn phrase/loop voice burying + fresh-loop close fix (#56)
+
+- 16:29–16:32+08:00 (remaining ~3,820s):
+  - Debate #56: Builder — store supports phrase/loop conditions but voice only days/until-say; Skeptic — ambiguous phrasing and phrase collisions; Judge — SHIP explicit “for when I say <phrase>” and “for when [the] loop <keyword> closes”, friendly errors on invalid phrase, tests; also fix fresh-loop close version bug surfaced while testing.
+  - SHIPPED `da5e606`: `src/hub.js` buryPhrase accepts `until I say` or `for when/when I say` with try/catch friendly error; new buryLoop pattern creates `{type:'loop', keyword}` acorn replying “Buried. It opens when the “keyword” loop closes.” `src/loops.js` `change` compares `Number(body.version)` with `item.version || 0` — previously closing a fresh loop from Today sent version 0 vs stored undefined and failed “That loop changed. Reopen it.” Test `test/acorns.test.js`: hub phrase bury/open flow, loop add/bury/close releases acorn preview, invalid short phrase error. **276/276 tests**, browser suite pass.
+  - Queue #56 shipped; added #58 Today loop edit idea → strong queued 5 (#23,#26,#55,#57,#58). README acorns bullet. Live host restarted (pid 95225), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 48 — #57 Share brief, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 48 — pending
