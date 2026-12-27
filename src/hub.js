@@ -996,6 +996,26 @@ export function createHub(
           return { reply: 'Checked off habit “' + habit.name + '”.' };
         }
       }
+      const loopEdit = simple.match(/^(?:change|rename|edit|update)\s+(?:the\s+)?loop\s+(?:about\s+|for\s+)?(.+?)\s+to\s+(.+)$/i);
+      if (loopEdit) {
+        const query = loopEdit[1].trim().toLowerCase();
+        const next = loopEdit[2].trim().replace(/[.!]+$/, '');
+        if (next.length < 3) return { reply: 'Write at least a few words for the loop.' };
+        const items = loops.view().items.filter((l) => ['open', 'candidate'].includes(l.state));
+        const matches = items.filter(
+          (l) => l.text.toLowerCase() === query || l.text.toLowerCase().includes(query)
+        );
+        if (matches.length !== 1) {
+          return {
+            reply: matches.length
+              ? 'More than one loop matches that — use the pencil in Today.'
+              : 'No open loop matches that.'
+          };
+        }
+        const loop = matches[0];
+        loops.change(loop.id, { action: 'edit', text: next, version: loop.version });
+        return { reply: 'Loop changed to “' + next + '”.' };
+      }
     }
     const plan = agenda.ask(id, simple, body.reminderDraft);
     if (plan) return plan;
