@@ -318,4 +318,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #44 shipped; added #49 deep-link idea → strong queued 5 (#23,#26,#46,#48,#49). README self-check bullet. Live host restarted (pid 57299), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 39 — #48 MCP key rotation (security), #46 group editing, #26 PWA share target, #23 receipts→Skill draft, #49 deep-link polish.
 
-## Cycle 39 — pending
+## Cycle 39 — atomic MCP key rotation with Settings control (#48)
+
+- 15:58–16:02+08:00 (remaining ~5,610s):
+  - Debate #48: Builder — rotating MCP bearer key currently means editing `.local/mcp.key` and restarting; Skeptic — rotation breaks connected clients silently and showing keys can expose them; Judge — SHIP owner-only rotate with confirm, atomic 0600 rewrite, live `hub.mcpKey` getter so old bearer fails immediately, show new key once in Settings status.
+  - SHIPPED `d11e7d3`: `src/hub.js` `mcpKey` becomes `let` + getter on returned hub object; owner op `mcpKey {action:'rotate'}` writes `mcp.key.new` (0600), renames over `mcp.key`, chmod 600, updates variable, returns `{rotated:true, key}`. `public/panels.js` MCP server section adds **Rotate MCP key** button + `#mcpKeyStatus` live region; confirm dialog, request rotate, status shows “New MCP key: … — copy now; also saved to .local/mcp.key”. Test `test/mcp-key-rotate.test.js`: old/new 64-hex, file/mode 0600, hub.mcpKey updated, HTTP `/mcp` old bearer 401 / new bearer 200 tools list, bad action rejected, phone rejected. Walkthrough `mcp-key-rotate-ui` verifies button confirm flow + file/status. **271/271 tests**, browser suite pass.
+  - Queue #48 shipped; added #50 feeds status detail idea → strong queued 5 (#23,#26,#46,#49,#50). README MCP server bullet. Live host restarted (pid 60666), `/` 200, live-check clean incl. `rotateMcpKeyButton:1` (button not clicked on live host so existing `.local/mcp.key` untouched).
+- Verdict: SHIPPED. Next: Cycle 40 — #46 group editing, #49 self-check deep link, #50 feeds status, #26 PWA share target, #23 receipts→Skill draft.
+
+## Cycle 40 — pending
