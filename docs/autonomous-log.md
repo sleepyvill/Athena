@@ -406,4 +406,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #59 shipped; added #60 voice energy idea → strong queued 5 (#23,#26,#55,#58,#60). README journal bullet. Live host restarted (pid 99398), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 50 — #60 voice energy, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 50 — pending
+## Cycle 50 — voice energy journal command (#60)
+
+- 16:38–16:39+08:00 (remaining ~3,380s):
+  - Debate #60: Builder — energy has backend + Today buttons, voice should set it too; Skeptic — phrase collisions; Judge — SHIP explicit patterns (my energy is N / energy N [out of 5] / set my energy to N), 1–5 range error, owner-only, include energy in habits reply.
+  - SHIPPED `a012d07`: `src/hub.js` “how are my habits” reply adds `energy N/5`; new owner-only energySet regex (1–2 digit capture) sets `journal.setEnergy`, rejects out-of-range with “Energy must be between 1 and 5.”, replies “Energy set to N out of 5.”; phones get Journal host-PC message. Test `test/journal.test.js`: owner set 4 / energy 2 out of 5, 9 rejected leaves 2, habits reply contains energy 2/5, phone blocked leaves value unchanged. **277/277 tests**, browser suite pass.
+  - Queue #60 shipped; added #61 voice mood idea → strong queued 5 (#23,#26,#55,#58,#61). README journal bullet. Live host restarted (pid 101131), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 51 — #61 voice mood, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 51 — pending
