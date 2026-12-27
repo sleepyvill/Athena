@@ -230,4 +230,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #35 shipped; added #38 settings snapshot import → strong queued 5 (#23,#26,#36,#37,#38). README bullet added. Live host restarted (pid 28135), `/` 200, live-check clean, `scripts/ask.js "what time is it"` → “It's 3:18 PM.”
 - Verdict: SHIPPED. Next: Cycle 28 — #36 feeds save-to-Inbox, #37 clipboard→Inbox, or #38 snapshot import.
 
-## Cycle 28 — pending
+## Cycle 28 — feeds latest items with one-tap Save to Inbox (#36)
+
+- 15:19–15:21+08:00 (remaining ~8,050s):
+  - Debate #36: Builder — feeds are readable by voice only, saving a useful item should not mean retyping a link; Skeptic — Settings bloat and re-fetching changed pages; Judge — SHIP compact list from existing `state.feeds` (8 newest), Save posts a note carrying title/summary/link and hashtags without fetching, refresh state only.
+  - SHIPPED `58377e1`: `public/panels.js` Settings → Feeds adds **Latest items** `#feedLatest` rows (title, feed, date, `data-savefeed` Save button, aria-label); handler reads item from `s.feeds`, builds note text (summary + link or link/title fallback), posts `capture {action:'add', kind:'note', title, text, url}`, refreshes state, notifies “Saved to Inbox.”; no re-fetch, no settings reopen. Test `test/feeds-save.test.js` (note keeps title/url/summary/hashtags with fetch guarded to fail if called). Walkthrough seeds feed config+cache and verifies `feed-save-inbox` (saved title + tags astro). **260/260 tests**, browser suite pass.
+  - Queue #36 shipped; added #39 clipboard search box idea → strong queued 5 (#23,#26,#37,#38,#39). README Feeds bullet updated. Live host restarted (pid 29766), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 29 — #37 clipboard→Inbox, #38 snapshot import, or #39 clipboard search.
+
+## Cycle 29 — pending
