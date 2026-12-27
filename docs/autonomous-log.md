@@ -174,4 +174,12 @@ Base: 3e3329c (v1.8.0)
   - Live host restarted background (new pid 6375); `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 21 — #28 capture hashtags or #23 receipt→Skill draft.
 
-## Cycle 21 — pending
+## Cycle 21 — capture hashtags + Inbox tag filter (#28)
+
+- 14:48–14:51+08:00 (remaining ~9,820s):
+  - Debate #28: Builder — zero-friction tagging in notes/voice captures; Skeptic — hashtags inside URLs and numbers would produce noise; Judge — SHIP tokens outside URLs, letters required, lowercase, max 8 extracted / 12 merged, strip from auto title, tag-only and combined search.
+  - SHIPPED `7084ee9`: new `src/hashtags.js` (`extractHashtags`, `mergeTags`); `src/capture.js` title strips hashtag tokens, `search` supports tag-only via `listTag` when query empty and combines tag filter with FTS; `src/hub.js` voice “note that …” and capture add extract hashtags; `public/inbox.js` adds `#capTag` field wired to search, cleared on save, delete re-uses both filters. Tests `test/hashtags.test.js` (extraction, URL exclusion, pure-number skip, dedupe, caps, hub voice/op, title strip, tag-only, combined, mismatch). **245/245 tests**, browser suite, walkthrough incl. new `inbox-tag-filter` step pass.
+  - Queue `9269c14`: #28 marked shipped, duplicate row removed; added #32 PWA manifest shortcuts → strong queued 5 (#23,#26,#30,#31,#32). README Inbox bullet updated. Live host restarted (pid 8386), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 22 — #30 non-secret settings snapshot or #31 timeline retention days.
+
+## Cycle 22 — pending
