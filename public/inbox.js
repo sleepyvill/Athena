@@ -13,6 +13,7 @@ export function inboxPanel(s, tools) {
     <div id="capList"></div>
     <section id="capTools">
       <div class="row"><strong>Recent copies</strong><button type="button" id="clearClips">Clear</button></div>
+      <input id="clipSearch" type="search" placeholder="Search recent copies" autocomplete="off" aria-label="Search clipboard history">
       <div id="clipList"></div>
       <div class="row"><strong>Screen timeline</strong><button type="button" id="clearTimeline">Clear</button></div>
       <div class="timelineControls">
@@ -60,8 +61,9 @@ export function inboxPanel(s, tools) {
   let clipItems = [];
   async function loadClips() {
     const box = document.querySelector('#clipList');
+    const q = document.querySelector('#clipSearch')?.value?.trim() || '';
     try {
-      const res = await request('clipboard', { action: 'list' });
+      const res = await request('clipboard', q ? { action: 'search', q } : { action: 'list' });
       clipItems = (res.items || []).slice(0, 6);
       box.innerHTML = !res.enabled
         ? '<p class="empty">Clipboard history is off in Settings.</p>'
@@ -70,7 +72,7 @@ export function inboxPanel(s, tools) {
               (i, index) =>
                 `<article class="entry cap"><div class="entryLine"><div><strong>${esc(i.text.slice(0, 120))}</strong><small>${new Date(i.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</small></div><button type="button" data-clip="${index}" aria-label="Save copied text to Inbox">${icon('plus')} Save</button></div></article>`
             )
-            .join('') || '<p class="empty">No recent copies.</p>';
+            .join('') || `<p class="empty">${q ? 'No recent copies match that.' : 'No recent copies.'}</p>`;
     } catch (e) {
       box.innerHTML = '';
     }
@@ -205,6 +207,11 @@ export function inboxPanel(s, tools) {
   }
   document.querySelector('#capExportMd').onclick = () => exportInbox('md');
   document.querySelector('#capExportJson').onclick = () => exportInbox('json');
+  let clipTimer;
+  document.querySelector('#clipSearch').oninput = () => {
+    clearTimeout(clipTimer);
+    clipTimer = setTimeout(loadClips, 180);
+  };
   document.querySelector('#clearClips').onclick = async () => {
     try {
       await request('clipboard', { action: 'clear' });
