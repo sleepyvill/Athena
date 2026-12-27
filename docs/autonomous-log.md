@@ -222,4 +222,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #34 shipped; added #37 clipboard→Save to Inbox → strong queued 5 (#23,#26,#35,#36,#37). README Inbox bullet. Live host restarted (pid 22613), `/` 200, live-check clean incl. `inboxExportButton:true`.
 - Verdict: SHIPPED. Next: Cycle 27 — #35 untrusted content boundary (security cycle) or #36 feeds list / #23 receipt→Skill draft.
 
-## Cycle 27 — pending
+## Cycle 27 — untrusted content boundary + summaries; checkDreams timer crash fix (#35)
+
+- 15:11–15:18+08:00 (remaining ~8,210s):
+  - Debate #35: Builder — third-party text entering model context needs an explicit data boundary; Skeptic — model may ignore tags and token overhead grows; Judge — SHIP wrapper + prompt rule, cap lengths, wrap scene + MCP tool descriptions, add link/feed summary routes using the boundary, raw MCP results stay out of model context. Hardening cycle also fixes a live timer crash.
+  - SHIPPED `b6b7140`: new `src/untrusted.js` (`wrapUntrusted` escapes `&<>`, strips control chars, caps 1..4000, sanitizes source; `UNTRUSTED_RULE`). `src/chat.js` exports `buildChatContext` wrapping `scene` and up to 3 `untrusted` entries, system prompt cites rule; `converse` accepts `untrusted`. `src/planner.js` imports `UNTRUSTED_RULE` into planner rules. `src/hub.js` injectable `chat` option, wraps MCP tool descriptions in planner caps, adds routes “summarize link/read page <url>” / “what does <url> say” (fetchLink SSRF guard) and “summarize feed item [about X]” passing tagged material to model. **Bugfix:** `checkDreams()` returned boolean `false` synchronously when no page due, crashing the 5-minute timer with `checkDreams(...).then is not a function` (live host pid 22613 crashed at hub.js:308); made async, regression test `test/hub-timers.test.js`. Tests `test/untrusted.test.js`: escaping/breakout/truncation/control/source, context wrapping + plain facts, planner rule, hub link+feed summary with mock fetch + injected chat, MCP description wrap, feed miss message. **259/259 tests**, browser suite pass.
+  - Queue #35 shipped; added #38 settings snapshot import → strong queued 5 (#23,#26,#36,#37,#38). README bullet added. Live host restarted (pid 28135), `/` 200, live-check clean, `scripts/ask.js "what time is it"` → “It's 3:18 PM.”
+- Verdict: SHIPPED. Next: Cycle 28 — #36 feeds save-to-Inbox, #37 clipboard→Inbox, or #38 snapshot import.
+
+## Cycle 28 — pending
