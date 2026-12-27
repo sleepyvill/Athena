@@ -917,6 +917,22 @@ export function createHub(
       save();
     }
     if (id === 'owner') {
+      const habitUndo = simple.match(
+        /^(?:undo\s+(?:my\s+)?(?:habit\s+)?(.+?)|mark\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)\s+(?:as\s+)?not\s+done(?:\s+today)?|uncheck\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?|i\s+didn'?t\s+(?:do\s+)?(?:my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?)[.!]*$/i
+      );
+      if (habitUndo) {
+        const raw = String(habitUndo[1] || habitUndo[2] || habitUndo[3] || habitUndo[4] || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+        const view = journal.today();
+        const habit = raw ? view.habits.find((h) => h.name.toLowerCase() === raw) : null;
+        if (habit) {
+          if (!habit.value) return { reply: 'Habit “' + habit.name + '” is not checked off today.' };
+          journal.setHabit(habit.id, { value: 0 });
+          return { reply: 'Cleared habit “' + habit.name + '” for today.' };
+        }
+      }
       const habitDone = simple.match(
         /^(?:mark\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)\s+(?:as\s+)?(?:done|complete|completed)(?:\s+today)?|check\s+off\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?|complete\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?|i\s+did\s+(?:my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?)[.!]*$/i
       );

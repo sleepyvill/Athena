@@ -600,6 +600,14 @@ test('voice habit check-off marks yes/no and count habits done once, owner-only'
   const water = view.habits.find((h) => h.name === 'Water');
   assert.equal(water.done, true);
   assert.equal(water.value, 3);
+  res = await hub.handle('owner', 'ask', { text: 'undo Stretch' });
+  assert.match(res.reply, /Cleared habit “Stretch”/);
+  assert.equal(hub.journal.view().habits.find((h) => h.name === 'Stretch').done, false);
+  res = await hub.handle('owner', 'ask', { text: 'mark Stretch not done' });
+  assert.match(res.reply, /not checked off today/);
+  res = await hub.handle('owner', 'ask', { text: 'mark Water not done today' });
+  assert.match(res.reply, /Cleared habit “Water”/);
+  assert.equal(hub.journal.view().habits.find((h) => h.name === 'Water').done, false);
   const code = (await hub.handle('owner', 'code', {})).code;
   const phone = hub.authenticate(hub.pair(code, 'Phone').key, true);
   const pr = await hub.handle(phone, 'ask', { text: 'mark Meditate done' });
