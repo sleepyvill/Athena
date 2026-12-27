@@ -538,3 +538,23 @@ test('voice mood commands set 1-5, reject out of range, and stay owner-only', as
   assert.match(pr.reply, /only available on the host PC/);
   assert.equal(hub.journal.view().mood, 5);
 });
+
+test('voice journal note saves today note and stays owner-only', async (t) => {
+  const { createHub } = await import('../src/hub.js');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-journal-note-voice-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir, 'https://phone.example');
+  let res = await hub.handle('owner', 'ask', { text: 'journal note: walked the dog' });
+  assert.match(res.reply, /Journal note saved/);
+  assert.equal(hub.journal.view().note, 'walked the dog');
+  res = await hub.handle('owner', 'ask', { text: 'note in my journal slept early' });
+  assert.match(res.reply, /Journal note saved/);
+  assert.equal(hub.journal.view().note, 'slept early');
+  const inbox = await hub.handle('owner', 'capture', { action: 'list', limit: 10 });
+  assert.equal(inbox.items.length, 0, 'journal note does not create an Inbox capture');
+  const code = (await hub.handle('owner', 'code', {})).code;
+  const phone = hub.authenticate(hub.pair(code, 'Phone').key, true);
+  const pr = await hub.handle(phone, 'ask', { text: 'journal note: phone note' });
+  assert.match(pr.reply, /only available on the host PC/);
+  assert.equal(hub.journal.view().note, 'slept early');
+});

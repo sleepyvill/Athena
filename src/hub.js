@@ -1234,6 +1234,16 @@ export function createHub(
       journal.setMood(score);
       return { reply: 'Mood set to ' + score + ' out of 5.' };
     }
+    const journalNote = simple.match(
+      /^(?:journal note|note in (?:my|the) journal|add (?:a )?journal note|write in (?:my|the) journal)[:,]?\s+(.+)$/i
+    );
+    if (journalNote) {
+      if (id !== 'owner') return { reply: 'Journal is only available on the host PC.' };
+      const text = journalNote[1].trim();
+      if (!text) return { reply: 'Write something for the journal first.' };
+      journal.setNote(text);
+      return { reply: 'Journal note saved.' };
+    }
     if (/^(?:do (?:that|it) again|repeat (?:that|it)(?: action)?|do that once more|again)[.!]*$/i.test(simple)) {
       const last = db.lastAction;
       if (!last) return { reply: 'Nothing to repeat yet.' };
