@@ -1,12 +1,13 @@
 // Owner-only host feature operations extracted from hub.js (phase 1): receipts, clipboard,
 // timeline, docs, aliases, vault, focus, dnd, letters, watchwords, almanac, memory search,
 // pallas energy and acorns. Each returns undefined when the op is not handled here.
+import { randomUUID } from 'node:crypto';
 import { check, InputError } from './devices.js';
 import { summarizeReceipts, exportReceipts } from './receipts.js';
 import { ingestFolder } from './docs.js';
 import { discoverEntities } from './ha.js';
 import { searchMemory } from './memorysearch.js';
-import { buildSettingsSnapshot } from './snapshot.js';
+import { buildSettingsSnapshot, validateSnapshot } from './snapshot.js';
 
 export function createHostOps({
   db,
@@ -26,7 +27,8 @@ export function createHostOps({
   almanac,
   checkAlmanac,
   skills,
-  routines
+  routines,
+  applyProfile
 }) {
   const nowMs = () => (clock ? +clock() : Date.now());
   return {
@@ -41,18 +43,47 @@ export function createHostOps({
         return { receipts: db.receipts.slice(-50), summary: summarizeReceipts(db) };
       }
       if (op === 'snapshot') {
-        if (body.action !== 'export') throw new InputError('Unknown snapshot action.');
-        return {
-          snapshot: buildSettingsSnapshot({
-            db,
-            aliases,
-            groups,
-            watchwords,
-            skills: typeof skills === 'function' ? skills() : [],
-            routines: Array.isArray(routines) ? routines : [],
-            clock: clock ? () => clock() : () => new Date()
-          })
-        };
+        if (body.action === 'export') {
+          return {
+            snapshot: buildSettingsSnapshot({
+              db,
+              aliases,
+              groups,
+              watchwords,
+              skills: typeof skills === 'function' ? skills() : [],
+              routines: Array.isArray(routines) ? routines : [],
+              clock: clock ? () => clock() : () => new Date()
+            })
+          };
+        }
+        if (body.action === 'import') {
+          let parsed;
+          try {
+            parsed = validateSnapshot(body.snapshot);
+          } catch (e) {
+            throw new InputError(e.message || 'Invalid settings snapshot.');
+          }
+          const skipped = ['devices', 'groups', 'routines', 'model', 'secrets'];
+          if (body.dryRun === true) return { preview: { counts: parsed.counts, skipped }, imported: false };
+          const now = nowMs();
+          if (typeof applyProfile === 'function') applyProfile(parsed.profile);
+          else db.profile = parsed.profile;
+          db.aliases = parsed.aliases
+            .map((a) => ({ id: randomUUID(), from: a.from, to: a.to, created: now }))
+            .sort((a, b) => b.from.length - a.from.length);
+          db.watchwords ??= { items: [], hits: [] };
+          db.watchwords.items = parsed.watchwords.map((keyword) => ({
+            id: randomUUID(),
+            keyword,
+            created: now,
+            firedAt: 0
+          }));
+          if (!Array.isArray(db.watchwords.hits)) db.watchwords.hits = [];
+          db.skillPermissions = { ...parsed.skillPermissions };
+          save();
+          return { imported: true, counts: parsed.counts, skipped, state: state(id) };
+        }
+        throw new InputError('Unknown snapshot action.');
       }
       if (op === 'clipboard') {
         if (body.action === 'list' || body.action === 'search')

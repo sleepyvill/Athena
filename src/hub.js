@@ -233,6 +233,21 @@ export function createHub(
     const nowMs = now instanceof Date ? now.getTime() : Number(now) || Date.now();
     return capture().timelinePruneBefore(nowMs - days * 86400000);
   }
+  function applyProfileSettings(next) {
+    const reset =
+      next.breaks !== db.profile.breaks ||
+      next.gamesOnly !== db.profile.gamesOnly ||
+      next.minutes !== db.profile.minutes ||
+      next.games !== db.profile.games;
+    db.profile = next;
+    if (next.timelineDays > 0) pruneTimelineNow();
+    if (next.clipboardHistory) clipboard.start();
+    else clipboard.stop();
+    if (next.ambientCapture) ambient?.start();
+    else ambient?.stop();
+    if (next.almanac) startAlmanac();
+    if (reset) breaks.reset();
+  }
   const timelinePruneTimer = setInterval(() => {
     pruneTimelineNow();
   }, 60 * 60000);
@@ -2170,19 +2185,7 @@ export function createHub(
           typeof ambientCapture === 'boolean' &&
           typeof almanacOn === 'boolean'
       );
-      const reset =
-        enabled !== db.profile.breaks ||
-        gamesOnly !== db.profile.gamesOnly ||
-        minutes !== db.profile.minutes ||
-        games !== db.profile.games;
-      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline, ambientCapture, almanac: almanacOn, timelineDays, briefAt };
-      if (timelineDays > 0) pruneTimelineNow();
-      if (clipboardHistory) clipboard.start();
-      else clipboard.stop();
-      if (ambientCapture) ambient?.start();
-      else ambient?.stop();
-      if (almanacOn) startAlmanac();
-      if (reset) breaks.reset();
+      applyProfileSettings({ name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline, ambientCapture, almanac: almanacOn, timelineDays, briefAt });
     } else if (op === 'model') {
       const next = settings(body, db.config);
       // Switching providers must not silently forward an earlier conversation.
@@ -2247,7 +2250,8 @@ export function createHub(
     almanac,
     checkAlmanac,
     skills: () => skills,
-    routines
+    routines,
+    applyProfile: applyProfileSettings
   });
   const mcp = createMcp({
     handle: (op, body) => handle('owner', op, body),

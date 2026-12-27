@@ -310,8 +310,12 @@ export function renderPanel(name, s, ui) {
         <p>${escape(`${s.receiptsSummary?.total ?? 0} recorded · ${s.receiptsSummary?.ok ?? 0} ok · ${s.receiptsSummary?.failed ?? 0} failed`)}</p>
         <button type="button" id="downloadReceipts" class="wide">${icon('shield-check')} Download receipts (NDJSON)</button>
         <h3>Settings snapshot</h3>
-        <p>Preferences, aliases, groups, watchwords, skill modes and routine names as JSON. Never includes keys, tokens, URLs or content.</p>
+        <p>Preferences, aliases, groups, watchwords, skill modes and routine names as JSON. Never includes keys, tokens, URLs or content. Import restores profile preferences, aliases, watchwords and skill overrides after a preview; devices, groups, routines and model are not imported.</p>
         <button type="button" id="downloadSnapshot" class="wide">${icon('save')} Download settings snapshot (JSON)</button>
+        <label for="snapshotFile">Import settings snapshot (preview first)</label>
+        <input id="snapshotFile" type="file" accept=".json,application/json">
+        <button type="button" id="importSnapshot" class="wide">${icon('save')} Preview &amp; import snapshot</button>
+        <small id="snapshotStatus" role="status"></small>
         <h3>MCP client</h3>
         <div id="mcpServerList">${
           (s.mcpServers || [])
@@ -696,6 +700,36 @@ export function renderPanel(name, s, ui) {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
         notify('Settings snapshot downloaded.');
+      });
+      click('#importSnapshot', async () => {
+        const file = $('#snapshotFile')?.files?.[0];
+        if (!file) throw new Error('Choose a settings snapshot JSON file first.');
+        if (file.size > 200000) throw new Error('That snapshot file is too large.');
+        let snapshot;
+        try {
+          snapshot = JSON.parse(await file.text());
+        } catch {
+          throw new Error('That file is not valid JSON.');
+        }
+        const preview = await request('snapshot', { action: 'import', snapshot, dryRun: true });
+        const c = preview.preview.counts;
+        const ok = confirm(
+          'Import settings snapshot?\n\nProfile preferences will be replaced.\nAliases: ' +
+            c.aliases +
+            '\nWatchwords: ' +
+            c.watchwords +
+            '\nSkill overrides: ' +
+            c.skillPermissions +
+            '\n\nDevices, groups, routines, model and secrets are never imported.'
+        );
+        if (!ok) {
+          notify('Import cancelled.');
+          return;
+        }
+        const result = await request('snapshot', { action: 'import', snapshot });
+        await refresh(true);
+        open('settings');
+        notify('Imported snapshot · ' + result.counts.aliases + ' aliases, ' + result.counts.watchwords + ' watchwords.');
       });
       click('#addGroup', async () => {
         const name = $('#groupName').value.trim();
