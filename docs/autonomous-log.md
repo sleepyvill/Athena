@@ -238,4 +238,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #36 shipped; added #39 clipboard search box idea → strong queued 5 (#23,#26,#37,#38,#39). README Feeds bullet updated. Live host restarted (pid 29766), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 29 — #37 clipboard→Inbox, #38 snapshot import, or #39 clipboard search.
 
-## Cycle 29 — pending
+## Cycle 29 — clipboard history Save to Inbox (#37)
+
+- 15:22–15:24+08:00 (remaining ~7,890s):
+  - Debate #37: Builder — copied snippets often should become notes; Skeptic — clutter and secret risk; Judge — SHIP small Save button on the existing six Recent copies rows, clipboard history already skips secrets; URL copies saved as links, others as notes, list refreshes.
+  - SHIPPED `3bf4c5e`: `public/inbox.js` keeps `clipItems`, renders `data-clip` Save button per recent copy, delegated click posts `capture add` (note text or link URL), notifies “Saved to Inbox.” and reloads Inbox list. Walkthrough seeds an `athena.json` with clipboard history enabled + clip `Walkthrough copied snippet #clip` and verifies `clipboard-save-inbox` (saved title + tags clip). **260/260 tests**, browser suite pass.
+  - Queue #37 shipped; added #40 voice clipboard history summary → strong queued 5 (#23,#26,#38,#39,#40). README Inbox bullet updated. Live host restarted (pid 31484), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 30 — #39 clipboard search, #38 snapshot import, or #40 voice clipboard.
+
+## Cycle 30 — pending
