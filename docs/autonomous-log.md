@@ -438,4 +438,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #63 shipped; added #64 voice habit check-off idea → strong queued 5 (#23,#26,#55,#58,#64). README journal bullet. Live host restarted (pid 107649), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 54 — #64 voice habit check-off, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 54 — pending
+## Cycle 54 — voice habit check-off (#64)
+
+- 16:45–16:48+08:00 (remaining ~2,830s):
+  - Debate #64: Builder — habits only have UI checkboxes; Skeptic — agenda already owns “mark … done” task phrases and chatting shouldn’t false-match; Judge — SHIP owner-only exact habit-name match evaluated BEFORE `agenda.ask`, non-matching wording falls through to task routing, count habits jump to target.
+  - SHIPPED `8613211`: `src/hub.js` owner block before `agenda.ask` matches `i did [my habit] X`, `mark X done/complete[d] [today]`, `check off X`, `complete X`; looks up exact lowercase name in `journal.today().habits`; returns already-done or sets `journal.setHabit(id,{value: kind==='count'?target:1})` with “Checked off habit “X”.”; phones fall through (never touch habit data). Test `test/journal.test.js`: Stretch yes/no, already-done second attempt, Water count value jumps to 3 done, phone cannot check off Meditate. **281/281 tests**, browser suite pass.
+  - Queue #64 shipped; added #65 voice habit undo idea → strong queued 5 (#23,#26,#55,#58,#65). README journal bullet. Live host restarted (pid 113109), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 55 — #65 voice habit undo, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 55 — pending
