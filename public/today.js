@@ -437,6 +437,7 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
                 return `<div class="entry loop ${pending ? 'pending' : ''}" data-loop-id="${i.id}">
                   <div class="entryLine"><div><strong>${esc(i.text)}</strong><small>${pending ? 'Keep this loop?' : 'Open · ' + i.age + 'd'}</small></div>
                   <button type="button" data-loop="${pending ? 'keep' : 'close'}" data-id="${i.id}" data-version="${i.version}" aria-label="${pending ? 'Keep loop' : 'Close loop'}">${icon('check')}</button>
+                  <button type="button" data-looped="${esc(i.id)}" data-id="${esc(i.id)}" data-version="${i.version}" aria-label="Edit loop">${icon('pencil-line')}</button>
                   <button type="button" data-loop="drop" data-id="${i.id}" data-version="${i.version}" aria-label="Drop loop">${icon('x')}</button></div>
                 </div>`;
               })
@@ -567,6 +568,25 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
         const name = prompt('Habit name');
         if (!name) return;
         request('journal', { action: 'habitAdd', name }).then(() => refresh(true)).catch((err) => notify(err.message));
+        return;
+      }
+      if (b.dataset.looped) {
+        const loop = (data.loops?.items || []).find((i) => i.id === b.dataset.looped);
+        const input = prompt('Edit loop', loop?.text || '');
+        if (input === null) return;
+        const next = input.trim();
+        if (!next) {
+          notify('Write at least a few words.');
+          return;
+        }
+        request('loops', {
+          action: 'edit',
+          id: b.dataset.looped,
+          version: Number(b.dataset.version),
+          text: next
+        })
+          .then(() => refresh(true))
+          .catch((err) => notify(err.message));
         return;
       }
       if (b.dataset.loop) {
