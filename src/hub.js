@@ -49,6 +49,7 @@ import { createAliases } from './aliases.js';
 import { discoverEntities } from './ha.js';
 import { buildHelp } from './help.js';
 import { createGroups, normalizeGroup } from './groups.js';
+import { formatHouse, parseStatusReply } from './house.js';
 import { composeFocusReceipt, focusFacts } from './focus.js';
 import { createHostOps } from './hostops.js';
 
@@ -610,6 +611,25 @@ export function createHub(
     return composeReply(receipts);
   }
 
+  async function houseStatus() {
+    const homes = visibleDevices('owner').filter((d) => d.type === 'home').slice(0, 5);
+    if (!homes.length) return { results: [], text: formatHouse([]) };
+    const results = await Promise.all(
+      homes.map(async (d) => {
+        try {
+          const raw = await Promise.race([
+            sendDevice(d, 'status'),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 7000).unref?.())
+          ]);
+          return { id: d.id, name: d.name, state: parseStatusReply(d.name, raw) };
+        } catch {
+          return { id: d.id, name: d.name, error: 'unreachable' };
+        }
+      })
+    );
+    return { results, text: formatHouse(results) };
+  }
+
   async function groupCommand(id, group, verb, brightness) {
     const members = group.deviceIds
       .map((did) => visibleDevices(id).find((d) => d.id === did))
@@ -871,6 +891,10 @@ export function createHub(
           hasMcp: id === 'owner' && mcpClient.listServers().length > 0
         }).reply
       };
+    }
+    if (/^(?:how is the house|house status|check the house|how are the lights|what(?:'s| is) the house like)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'House status is only available on the host PC.' };
+      return { reply: (await houseStatus()).text };
     }
     if (/^(?:device groups|list groups|groups|my groups)[?.!]*$/i.test(simple)) {
       const list = groups.list();
@@ -1832,6 +1856,10 @@ export function createHub(
         return state(id);
       }
       return { groups: groups.list() };
+    }
+    if (op === 'house') {
+      if (body.action !== 'status') throw new InputError('Unknown house action.');
+      return await houseStatus();
     }
     if (op === 'mcpInfo') return { keyFile: mcpFile, endpoint: 'http://127.0.0.1:' + (process.env.ATHENA_PORT || 47831) + '/mcp' };
     if (op === 'mcpClient') {
