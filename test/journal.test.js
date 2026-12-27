@@ -614,3 +614,26 @@ test('voice habit check-off marks yes/no and count habits done once, owner-only'
   assert.equal(/Checked off habit/.test(pr.reply || ''), false);
   assert.equal(hub.journal.view().habits.find((h) => h.name === 'Meditate').done, false);
 });
+
+test('voice count habit logging increments by number or word and clamps to target', async (t) => {
+  const { createHub } = await import('../src/hub.js');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-journal-habit-inc-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir);
+  await hub.journal.addHabit({ name: 'Water', kind: 'count', target: 3, unit: 'glasses' });
+  await hub.journal.addHabit({ name: 'Stretch' });
+  let res = await hub.handle('owner', 'ask', { text: 'log 2 Water' });
+  assert.match(res.reply, /Logged 2 for “Water” — 2\/3/);
+  let water = hub.journal.view().habits.find((h) => h.name === 'Water');
+  assert.equal(water.value, 2);
+  assert.equal(water.done, false);
+  res = await hub.handle('owner', 'ask', { text: 'add one Water' });
+  assert.match(res.reply, /Logged 1 for “Water” — 3\/3/);
+  water = hub.journal.view().habits.find((h) => h.name === 'Water');
+  assert.equal(water.value, 3);
+  assert.equal(water.done, true);
+  res = await hub.handle('owner', 'ask', { text: 'log 1 Water today' });
+  assert.match(res.reply, /already at its target \(3\)/);
+  res = await hub.handle('owner', 'ask', { text: 'log 1 Stretch' });
+  assert.match(res.reply, /yes\/no habit/);
+});

@@ -933,6 +933,30 @@ export function createHub(
           return { reply: 'Cleared habit “' + habit.name + '” for today.' };
         }
       }
+      const habitIncrement = simple.match(
+        /^(?:log|add|record)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:of\s+)?(?:habit\s+)?(.+?)(?:\s+today)?[.!]*$/i
+      );
+      if (habitIncrement) {
+        const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+        const amount = words[habitIncrement[1].toLowerCase()] ?? Number(habitIncrement[1]);
+        const raw = habitIncrement[2].replace(/\s+/g, ' ').trim().toLowerCase();
+        const view = journal.today();
+        const habit = raw ? view.habits.find((h) => h.name.toLowerCase() === raw) : null;
+        if (habit) {
+          if (habit.kind !== 'count') {
+            return { reply: 'Habit “' + habit.name + '” is a yes/no habit — say “I did ' + habit.name + '” to check it off.' };
+          }
+          if (!Number.isInteger(amount) || amount < 1) return { reply: 'Say how many to add, like “log 2 ' + habit.name + '”.' };
+          const current = Number(habit.value) || 0;
+          const cap = Number(habit.target) || current + amount;
+          const next = Math.min(cap, current + amount);
+          if (next === current) {
+            return { reply: 'Habit “' + habit.name + '” is already at its target (' + cap + ') for today.' };
+          }
+          journal.setHabit(habit.id, { value: next });
+          return { reply: 'Logged ' + amount + ' for “' + habit.name + '” — ' + next + '/' + cap + '.' };
+        }
+      }
       const habitDone = simple.match(
         /^(?:mark\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)\s+(?:as\s+)?(?:done|complete|completed)(?:\s+today)?|check\s+off\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?|complete\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?|i\s+did\s+(?:my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?)[.!]*$/i
       );
