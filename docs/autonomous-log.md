@@ -294,4 +294,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #45 shipped; added #46 group editing idea → strong queued 5 (#23,#26,#40,#44,#46). README vault bullet. Live host restarted (pid 45086), `/` 200, live-check clean (`vaultLast: "No export yet."`), live `scripts/ask.js "vault status"` → “No vault folder is saved. Set one in Settings → Obsidian / Markdown vault.”
 - Verdict: SHIPPED. Next: Cycle 36 — #40 voice clipboard, #44 Today warning banner, #26 PWA share target, #23 receipts→Skill draft.
 
-## Cycle 36 — pending
+## Cycle 36 — clipboard voice owner-only + wording; phone privacy fix (#40)
+
+- 15:46–15:48+08:00 (remaining ~6,450s):
+  - Debate #40: Builder — “what’s in my clipboard history” phrasing should work; Skeptic — existing clipboard voice routes were reachable from paired phones (host clipboard privacy leak); Judge — SHIP new phrasings plus owner-only guards on list/clear/read/save clipboard routes and off-state check, test both owner and phone.
+  - SHIPPED `04e4e98`: `src/hub.js` clipboard history regex adds “what did I copy / show my clipboard history / what’s in my clipboard history / what’s in my clipboard”; returns turned-off message before items when `clipboardHistory` false; list/clear/read-what-I-copied/save-what-I-copied routes now return host-PC messages for `id !== 'owner'` (closing phone access to host clipboard content and clearing host history). Test `test/clipboard-voice.test.js`: seeded `athena.json` with 4 clips (owner sees last 3, fourth omitted), alternate phrasings, live clipboard read/save via injected `clipboardReader`, phone rejected for list/clear/read/save, clear then “No recent copies yet”, feature-off message. **269/269 tests**, browser suite pass.
+  - Queue #40 shipped; added #47 phone privacy audit idea → strong queued 5 (#23,#26,#44,#46,#47). README clipboard + read bullets. Live host restarted (pid 46443), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 37 — #47 phone privacy audit (security), #44 Today warnings, #46 group editing, #26 PWA share target, #23 receipts→Skill draft.
+
+## Cycle 37 — pending
