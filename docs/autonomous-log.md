@@ -286,4 +286,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #43 shipped; added #45 vault sync status idea → strong queued 5 (#23,#26,#40,#44,#45). README MCP server bullet. Live host restarted (pid 43775), `/` 200, live-check clean, live `/mcp` `athena_diagnostics` with `.local/mcp.key` returned `{status:200, ok:true, inbox:0, engines:6, warnings:0}`.
 - Verdict: SHIPPED. Next: Cycle 35 — #45 vault sync status, #40 voice clipboard, #44 Today warnings, #26 PWA share target, #23 receipts→Skill draft.
 
-## Cycle 35 — pending
+## Cycle 35 — vault sync status in Settings and voice (#45)
+
+- 15:43–15:45+08:00 (remaining ~6,620s):
+  - Debate #45: Builder — auto-mirror should be verifiable; Skeptic — adding state could leak vault path; Judge — SHIP `lastExport`/`lastCount` persisted in `.local/vault.json`, exposed via status/state/Settings/voice, never include path in new outputs.
+  - SHIPPED `138bb03`: `src/vault.js` load/validate `lastExport` ISO + `lastCount`; `status()` returns `{configured, auto, lastExport, lastCount}`; `exportNow()` and `autoMirror()` record time/count and save; stale config missing fields defaults. `src/hub.js` state.vault includes `lastExport/lastCount`, new owner voice route “vault status / sync status / when did the vault last sync|export / vault last export” reports configured/no-export-yet/last file count + local time + auto-export on/off (phones get host-PC message). `public/panels.js` vault section adds `#vaultLast` (“No export yet.” or “Last export: … · N files”); export handler refreshes state and updates line. Tests `test/vault.test.js`: status defaults, setPath, manual export records/persists, autoMirror next-day updates, hub voice progression no-path/no-export/exported, state fields, phone rejected. **267/267 tests**, browser suite pass.
+  - Queue #45 shipped; added #46 group editing idea → strong queued 5 (#23,#26,#40,#44,#46). README vault bullet. Live host restarted (pid 45086), `/` 200, live-check clean (`vaultLast: "No export yet."`), live `scripts/ask.js "vault status"` → “No vault folder is saved. Set one in Settings → Obsidian / Markdown vault.”
+- Verdict: SHIPPED. Next: Cycle 36 — #40 voice clipboard, #44 Today warning banner, #26 PWA share target, #23 receipts→Skill draft.
+
+## Cycle 36 — pending
