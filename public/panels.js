@@ -306,6 +306,9 @@ export function renderPanel(name, s, ui) {
         <h3>Action receipts</h3>
         <p>${escape(`${s.receiptsSummary?.total ?? 0} recorded · ${s.receiptsSummary?.ok ?? 0} ok · ${s.receiptsSummary?.failed ?? 0} failed`)}</p>
         <button type="button" id="downloadReceipts" class="wide">${icon('shield-check')} Download receipts (NDJSON)</button>
+        <h3>Settings snapshot</h3>
+        <p>Preferences, aliases, groups, watchwords, skill modes and routine names as JSON. Never includes keys, tokens, URLs or content.</p>
+        <button type="button" id="downloadSnapshot" class="wide">${icon('save')} Download settings snapshot (JSON)</button>
         <h3>MCP client</h3>
         <div id="mcpServerList">${
           (s.mcpServers || [])
@@ -666,6 +669,19 @@ export function renderPanel(name, s, ui) {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
         notify('Exported ' + result.count + ' receipts · sha256 ' + result.sha256.slice(0, 12) + '…');
+      });
+      click('#downloadSnapshot', async () => {
+        const result = await request('snapshot', { action: 'export' });
+        const body = JSON.stringify(result.snapshot, null, 2);
+        const url = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'athena-settings-snapshot.json';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        notify('Settings snapshot downloaded.');
       });
       click('#addGroup', async () => {
         const name = $('#groupName').value.trim();

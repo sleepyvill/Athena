@@ -6,6 +6,7 @@ import { summarizeReceipts, exportReceipts } from './receipts.js';
 import { ingestFolder } from './docs.js';
 import { discoverEntities } from './ha.js';
 import { searchMemory } from './memorysearch.js';
+import { buildSettingsSnapshot } from './snapshot.js';
 
 export function createHostOps({
   db,
@@ -15,6 +16,7 @@ export function createHostOps({
   capture,
   clipboard,
   aliases,
+  groups,
   vault,
   letters,
   acorns,
@@ -22,7 +24,9 @@ export function createHostOps({
   governor,
   pallas,
   almanac,
-  checkAlmanac
+  checkAlmanac,
+  skills,
+  routines
 }) {
   const nowMs = () => (clock ? +clock() : Date.now());
   return {
@@ -35,6 +39,20 @@ export function createHostOps({
             clock: clock ? () => clock() : () => new Date()
           });
         return { receipts: db.receipts.slice(-50), summary: summarizeReceipts(db) };
+      }
+      if (op === 'snapshot') {
+        if (body.action !== 'export') throw new InputError('Unknown snapshot action.');
+        return {
+          snapshot: buildSettingsSnapshot({
+            db,
+            aliases,
+            groups,
+            watchwords,
+            skills: typeof skills === 'function' ? skills() : [],
+            routines: Array.isArray(routines) ? routines : [],
+            clock: clock ? () => clock() : () => new Date()
+          })
+        };
       }
       if (op === 'clipboard') {
         if (body.action === 'list' || body.action === 'search')

@@ -2175,6 +2175,7 @@ export function createHub(
     capture,
     clipboard,
     aliases,
+    groups,
     vault,
     letters,
     acorns,
@@ -2182,7 +2183,9 @@ export function createHub(
     governor,
     pallas,
     almanac,
-    checkAlmanac
+    checkAlmanac,
+    skills: () => skills,
+    routines
   });
   const mcp = createMcp({
     handle: (op, body) => handle('owner', op, body),
