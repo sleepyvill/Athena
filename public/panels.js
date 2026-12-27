@@ -350,6 +350,17 @@ export function renderPanel(name, s, ui) {
         <label for="feedUrl">RSS or Atom URL</label><input id="feedUrl" placeholder="https://example.com/feed.xml">
         <button type="button" id="addFeedRss" class="wide">${icon('plus')} Add feed</button>
         <button type="button" id="refreshFeeds" class="wide">${icon('refresh-cw')} Refresh feeds now</button>
+        <div class="row"><strong>Latest items</strong></div>
+        <div id="feedLatest">${
+          (s.feeds || [])
+            .map((f, i) => {
+              const when = f.published
+                ? new Date(f.published).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                : '';
+              return `<div class="row"><div><strong>${escape(f.title || '(untitled)')}</strong><small>${escape(f.feed || '')}${when ? ' · ' + escape(when) : ''}</small></div><button type="button" data-savefeed="${i}" aria-label="Save ${escape(f.title || 'item')} to Inbox">${icon('plus')} Save</button></div>`;
+            })
+            .join('') || '<p>No feed items yet.</p>'
+        }</div>
         <p>Ambient capture: ${s.ambient?.running ? escape(s.ambient.count + ' keyframes saved, running') : 'off or waiting for desktop sharing'}.</p>
         <h3>Import notes</h3>
         <label for="docPath">Folder of Markdown or text notes</label>
@@ -793,6 +804,25 @@ export function renderPanel(name, s, ui) {
         await refresh(true);
         notify('Feeds refreshed.');
       });
+      for (const b of target.querySelectorAll('#feedLatest [data-savefeed]')) {
+        b.onclick = run(async () => {
+          const item = (s.feeds || [])[Number(b.dataset.savefeed)];
+          if (!item) throw new Error('That feed item is no longer available.');
+          const link = typeof item.link === 'string' ? item.link : '';
+          const summary = String(item.summary || '').trim().slice(0, 4000);
+          const text = summary ? summary + (link ? '\n' + link : '') : link || String(item.title || '');
+          if (!text) throw new Error('That feed item has no content to save.');
+          await request('capture', {
+            action: 'add',
+            kind: 'note',
+            title: String(item.title || 'Feed item').slice(0, 200),
+            text: text.slice(0, 8000),
+            url: link
+          });
+          await refresh(true);
+          notify('Saved to Inbox.');
+        });
+      }
       for (const b of target.querySelectorAll('#feedList [data-removefeed]'))
         b.onclick = run(async () => {
           await request('feeds', { action: 'remove', id: b.dataset.removefeed });
