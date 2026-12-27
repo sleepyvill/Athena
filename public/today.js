@@ -582,7 +582,17 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
             '</p><div class="row"><button type="button" id="selfCheckOpen">Open self-check</button><button type="button" id="selfCheckDismiss">Dismiss</button></div>';
           const openBtn = $('#selfCheckOpen');
           const dismissBtn = $('#selfCheckDismiss');
-          if (openBtn) openBtn.onclick = () => open('settings');
+          if (openBtn)
+            openBtn.onclick = () => {
+              open('settings');
+              const filter = $('#settingsFilter');
+              if (filter) {
+                filter.value = 'self-check';
+                filter.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+              const runBtn = $('#runSelfCheck');
+              if (runBtn) runBtn.click();
+            };
           if (dismissBtn)
             dismissBtn.onclick = () => {
               selfCheckBanner.hidden = true;
