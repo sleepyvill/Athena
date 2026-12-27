@@ -254,6 +254,7 @@ export function renderPanel(name, s, ui) {
       ${s.owner ? '' : '<p>Save shared voice preferences on your PC.</p>'}
       <h3>Notifications</h3>
       <div class="row"><span id="pushState">Checking…</span><button type="button" id="pushToggle">Enable</button></div>
+      ${s.owner ? '<button type="button" id="testPush" class="wide">Send test notification</button><small id="pushTestStatus" role="status"></small>' : ''}
       <p>Web Push for this browser or installed app; ntfy is used when <code>NTFY_URL</code> and <code>NTFY_TOPIC</code> are set in <code>.local/.env</code>.</p>
       ${
         s.owner
@@ -560,6 +561,23 @@ export function renderPanel(name, s, ui) {
         if (pushOn) await disablePush(request);
         else await enablePush(request, s.pushKey);
         await pushLabel();
+      });
+    if ($('#testPush'))
+      click('#testPush', async () => {
+        const result = await request('push', { action: 'test' });
+        const sent = Number(result?.sent) || 0;
+        const pruned = Number(result?.pruned) || 0;
+        const parts = [];
+        if (result?.ntfy) parts.push('ntfy');
+        if (sent) parts.push(sent + ' push subscription' + (sent === 1 ? '' : 's'));
+        if (pruned) parts.push(pruned + ' pruned');
+        const statusEl = $('#pushTestStatus');
+        if (statusEl) {
+          statusEl.textContent = parts.length
+            ? 'Sent to ' + parts.join(' + ') + '.'
+            : 'No push subscriptions or ntfy configured — nothing was sent.';
+        }
+        notify(parts.length ? 'Test notification sent.' : 'No push channel configured.');
       });
     if ($('#calibrateVoice')) click('#calibrateVoice', () => open('calibration'));
     if ($('#wakeSetting')) $('#wakeSetting').onchange = ui.toggleWake;
