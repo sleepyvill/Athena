@@ -1161,6 +1161,7 @@ export function createHub(
       return { reply: 'Clipboard history cleared.' };
     }
     if (/^(?:where was i|what was i doing earlier|what did i do earlier)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Screen timeline is only available on the host PC.' };
       const now = clock ? +clock() : Date.now();
       const rows = capture().timelineRecent({ since: now - 2 * 3600000, limit: 5 });
       return {
@@ -1171,6 +1172,7 @@ export function createHub(
     }
     const timelineQuery = simple.match(/^(?:when did i see|search timeline for)[: ]+(.+)$/i);
     if (timelineQuery) {
+      if (id !== 'owner') return { reply: 'Screen timeline is only available on the host PC.' };
       const rows = capture().timelineSearch(timelineQuery[1], { limit: 5 });
       return {
         reply: rows.length
@@ -1182,10 +1184,12 @@ export function createHub(
       };
     }
     if (/^(?:what did you notice yesterday|read (?:me )?your (?:dream|notebook)|what(?:'s| is) in your notebook)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'The notebook is only available on the host PC.' };
       const latest = dreams.latest();
       return { reply: latest ? latest.text : 'No notebook entries yet. They are written in the evening after a day with activity.' };
     }
     if (/^(?:how was my week|weekly review|week summary)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Journal is only available on the host PC.' };
       const sum = journal.weeklySummary();
       const parts = [];
       if (sum.moodAvg !== null) parts.push('Mood averaged ' + sum.moodAvg + '/5');
@@ -1197,6 +1201,7 @@ export function createHub(
       return { reply: parts.join('; ') + '.' + (review ? ' ' + review.body.slice(0, 240) : '') };
     }
     if (/^(?:how are my habits|habit streaks?|how am i doing today)[?.!]*$/.test(simple)) {
+      if (id !== 'owner') return { reply: 'Journal is only available on the host PC.' };
       const view = journal.today();
       const habits = view.habits.map((h) => h.name + (h.done ? ' done' : ' not yet'));
       const bits = [];
@@ -1376,9 +1381,11 @@ export function createHub(
       return { reply };
     }
     if (/^(?:receipts summary|action audit|action receipts|what have you done)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Action receipts are only available on the host PC.' };
       return { reply: formatReceiptsSummary(summarizeReceipts(db)) };
     }
     if (/^(?:how did my (?:last )?focus(?: (?:session|block))? go|focus receipt|how was (?:my|the) focus(?: session)?|my last focus(?: session)?)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Focus receipts are only available on the host PC.' };
       const receipt = db.focusReceipts?.[db.focusReceipts.length - 1];
       return { reply: receipt ? receipt.text : 'No completed focus sessions yet. Start one in Today, then finish it.' };
     }
@@ -1403,6 +1410,7 @@ export function createHub(
       };
     }
     if (/^(?:export (?:my )?(?:notes|vault|everything) to (?:obsidian|my vault|vault)|export vault|sync (?:my )?vault)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Vault export is only available on the host PC.' };
       try {
         const result = vault.exportNow();
         return { reply: 'Exported ' + result.count + ' Markdown files to your vault under Athena/.' };
@@ -1464,6 +1472,7 @@ export function createHub(
       return { reply: 'Saved the clipboard to your inbox: “' + item.title + '”.' };
     }
     if (/^(?:what happened while i was away|while i was away|what did i miss while i was away|catch me up since i left)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Away summary is only available on the host PC.' };
       const nowMs = clock ? +clock() : Date.now();
       const since = Number(db.awaySince) || nowMs - 3 * 3600000;
       const entries = [...(space(id).agenda || [])];
@@ -1481,6 +1490,7 @@ export function createHub(
     }
     const watchAdd = simple.match(/^(?:watch for|watch out for|watchword(?!\s+(?:hits|list)))[: ]+(.+)$/i);
     if (watchAdd) {
+      if (id !== 'owner') return { reply: 'Watchwords are only available on the host PC.' };
       try {
         const item = watchwords.add(watchAdd[1]);
         return { reply: 'Watching the screen for “' + item.keyword + '”.' };
@@ -1490,6 +1500,7 @@ export function createHub(
     }
     const watchDrop = simple.match(/^(?:stop watching for|remove watchword|forget watchword)[: ]+(.+)$/i);
     if (watchDrop) {
+      if (id !== 'owner') return { reply: 'Watchwords are only available on the host PC.' };
       return {
         reply: watchwords.removeByKeyword(watchDrop[1])
           ? 'Stopped watching for “' + watchDrop[1].trim().toLowerCase() + '”.'
@@ -1497,18 +1508,21 @@ export function createHub(
       };
     }
     if (/^(?:what are you watching for|watchwords|my watchwords)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Watchwords are only available on the host PC.' };
       const list = watchwords.list();
       return {
         reply: list.length ? 'Watching for: ' + list.map((w) => '“' + w.keyword + '”').join(', ') + '.' : 'No watchwords set.'
       };
     }
     if (/^(?:what did you spot|watchword hits|any watchword hits)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Watchwords are only available on the host PC.' };
       const hits = watchwords.hits({ limit: 3 });
       return {
         reply: hits.length ? hits.map((h) => '“' + h.keyword + '”: ' + h.text.slice(0, 120)).join(' · ') + '.' : 'No watchword hits yet.'
       };
     }
     if (/^(?:what(?:'s| is) the house saying|house notes|house almanac|any house notes)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'House Almanac is only available on the host PC.' };
       const notes = almanac.list({ limit: 3 });
       return {
         reply: notes.length
@@ -1516,7 +1530,8 @@ export function createHub(
           : 'The house is quiet. Turn on House Almanac in Settings to collect notes from Home Assistant devices.'
       };
     }
-    if (/^(?:read me (?:your )?(?:weekly )?letter|your weekly letter|weekly letter|read (?:me )?the letter)[?.!]*$/i.test(simple)) {
+    if (/^(?:read (?:me )?(?:your )?(?:weekly )?letter|your weekly letter|weekly letter)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Letters are only available on the host PC.' };
       const letter = letters.latest();
       return {
         reply: letter
@@ -1545,6 +1560,7 @@ export function createHub(
       return { reply: 'An acorn opened: “' + dug.text + '”' };
     }
     if (/^(?:what did i bury|buried acorns|my acorns)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Acorns are only available on the host PC.' };
       const list = acorns.list();
       if (!list.length) return { reply: 'Nothing buried. The soil is empty.' };
       const ready = list.filter((a) => a.state === 'released' || (a.state === 'buried' && a.condition?.type === 'date' && a.condition.at <= (clock ? +clock() : Date.now())));
@@ -1599,13 +1615,15 @@ export function createHub(
       const entries = space(id).agenda || [];
       const doneToday = entries.filter((t) => t.kind === 'task' && t.done && t.done >= +startOfDay && t.done <= nowMs);
       const open = entries.filter((t) => t.kind === 'task' && !t.done).sort((a, b) => Number(!!b.star) - Number(!!a.star));
-      const timelineRows = capture().timelineRecent({ since: nowMs - 6 * 3600000, limit: 6 });
-      const openLoops = loops.view().items.filter((l) => l.state === 'open');
-      const dream = dreams.latest();
+      const timelineRows = id === 'owner' ? capture().timelineRecent({ since: nowMs - 6 * 3600000, limit: 6 }) : [];
+      const openLoops = id === 'owner' ? loops.view().items.filter((l) => l.state === 'open') : [];
+      const dream = id === 'owner' ? dreams.latest() : null;
       let calendarNext = [];
-      try {
-        calendarNext = calendar.upcoming(nowMs, nowMs + 2 * 86400000).slice(0, 1);
-      } catch {}
+      if (id === 'owner') {
+        try {
+          calendarNext = calendar.upcoming(nowMs, nowMs + 2 * 86400000).slice(0, 1);
+        } catch {}
+      }
       return {
         reply: composeStandup({
           date: now,
