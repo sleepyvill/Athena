@@ -428,3 +428,29 @@ test('acorn voice burying supports for-when-I-say phrases and loop keywords thro
   const bad = await hub.handle('owner', 'ask', { text: 'bury x for when I say a' });
   assert.match(bad.reply, /Phrase must be/i);
 });
+
+test('voice dig ready acorns opens all released acorns and stays owner-only', async (t) => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { createHub } = await import('../src/hub.js');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-acorn-dig-all-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir, 'https://phone.example');
+  await hub.handle('owner', 'loops', { action: 'add', text: 'deploy release' });
+  let state = await hub.handle('owner', 'state', {});
+  const loop = state.loops.items[0];
+  await hub.handle('owner', 'ask', { text: 'bury the deploy password hint for when loop deploy closes' });
+  await hub.handle('owner', 'ask', { text: 'bury the retro notes for when loop deploy closes' });
+  await hub.handle('owner', 'loops', { action: 'close', id: loop.id, version: loop.version });
+  const res = await hub.handle('owner', 'ask', { text: 'dig ready acorns' });
+  assert.match(res.reply, /^Opened 2 acorns: /);
+  assert.match(res.reply, /deploy password hint/);
+  assert.match(res.reply, /retro notes/);
+  const again = await hub.handle('owner', 'ask', { text: 'open ready acorns' });
+  assert.match(again.reply, /No acorns are ready to dig yet/);
+  const code = (await hub.handle('owner', 'code', {})).code;
+  const phone = hub.authenticate(hub.pair(code, 'Phone').key, true);
+  const pr = await hub.handle(phone, 'ask', { text: 'dig ready acorns' });
+  assert.match(pr.reply, /only available on the host PC/);
+});

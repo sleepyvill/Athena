@@ -1666,6 +1666,26 @@ export function createHub(
       const line = skyLine(now, { lat: cfg.lat, lon: cfg.lon, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       return { reply: line || 'The sky is being uncooperative tonight.' };
     }
+    if (/^(?:dig|open) (?:all )?(?:ready |due )?acorns[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Acorns are only available on the host PC.' };
+      acorns.due();
+      const ready = acorns
+        .list()
+        .filter((a) => a.state === 'released')
+        .slice(0, 3);
+      if (!ready.length) return { reply: 'No acorns are ready to dig yet.' };
+      const opened = [];
+      for (const a of ready) {
+        try {
+          opened.push(acorns.dig(a.id).text);
+        } catch {}
+      }
+      return {
+        reply: opened.length
+          ? 'Opened ' + opened.length + ' acorn' + (opened.length === 1 ? '' : 's') + ': ' + opened.join(' · ').slice(0, 500)
+          : 'No acorns could be opened.'
+      };
+    }
     const openedAcorn = id === 'owner' && !linked ? acorns.phrase(simple) : null;    if (openedAcorn) {
       const dug = acorns.dig(openedAcorn.id);
       return { reply: 'An acorn opened: “' + dug.text + '”' };
