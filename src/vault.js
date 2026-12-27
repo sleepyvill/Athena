@@ -184,16 +184,18 @@ export function exportVault({ vaultPath, db, capture, journal, clock = () => new
 export function createVault({ dir, db, capture, journal, clock = () => new Date() } = {}) {
   const file = join(dir, 'vault.json');
   const load = () => {
-    if (!existsSync(file)) return { path: '', auto: false, lastAutoDay: '' };
+    if (!existsSync(file)) return { path: '', auto: false, lastAutoDay: '', lastExport: '', lastCount: 0 };
     try {
       const value = JSON.parse(readFileSync(file, 'utf8'));
       return {
         path: typeof value.path === 'string' ? value.path : '',
         auto: value.auto === true,
-        lastAutoDay: typeof value.lastAutoDay === 'string' ? value.lastAutoDay : ''
+        lastAutoDay: typeof value.lastAutoDay === 'string' ? value.lastAutoDay : '',
+        lastExport: typeof value.lastExport === 'string' ? value.lastExport : '',
+        lastCount: Number.isInteger(value.lastCount) && value.lastCount >= 0 ? value.lastCount : 0
       };
     } catch {
-      return { path: '', auto: false, lastAutoDay: '' };
+      return { path: '', auto: false, lastAutoDay: '', lastExport: '', lastCount: 0 };
     }
   };
   let config = load();
@@ -208,6 +210,12 @@ export function createVault({ dir, db, capture, journal, clock = () => new Date(
   return {
     getPath: () => config.path,
     isAuto: () => config.auto === true,
+    status: () => ({
+      configured: Boolean(config.path),
+      auto: config.auto === true,
+      lastExport: config.lastExport || '',
+      lastCount: Number.isInteger(config.lastCount) && config.lastCount >= 0 ? config.lastCount : 0
+    }),
     setPath(input) {
       config.path = resolveVaultPath(input);
       save();
@@ -221,7 +229,11 @@ export function createVault({ dir, db, capture, journal, clock = () => new Date(
     },
     exportNow() {
       if (!config.path) throw new Error('Set a vault folder path first.');
-      return exportVault({ vaultPath: config.path, db, capture: capture ? capture() : undefined, journal, clock });
+      const result = exportVault({ vaultPath: config.path, db, capture: capture ? capture() : undefined, journal, clock });
+      config.lastExport = result.exportedAt || new Date(+(clock ? clock() : new Date())).toISOString();
+      config.lastCount = Number(result.count) || 0;
+      save();
+      return result;
     },
     autoMirror(now = clock()) {
       const date = now instanceof Date ? now : new Date(now);
@@ -232,6 +244,8 @@ export function createVault({ dir, db, capture, journal, clock = () => new Date(
       try {
         const result = exportVault({ vaultPath: config.path, db, capture: capture ? capture() : undefined, journal, clock: () => date });
         config.lastAutoDay = day;
+        config.lastExport = result.exportedAt || date.toISOString();
+        config.lastCount = Number(result.count) || 0;
         save();
         return { ran: true, ...result };
       } catch (e) {

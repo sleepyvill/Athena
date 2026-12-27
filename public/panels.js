@@ -410,6 +410,7 @@ export function renderPanel(name, s, ui) {
         ${check('Auto-export once a day while the host runs', 'vaultAuto', s.vault?.auto === true)}
         <button type="button" id="saveVault" class="wide">${icon('folder')} Save vault path</button>
         <button type="button" id="exportVault" class="wide">${icon('arrow-up-right')} Export to vault now</button>
+        <p id="vaultLast">${s.vault?.lastExport ? 'Last export: ' + escape(new Date(s.vault.lastExport).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + ' · ' + escape(String(s.vault.lastCount ?? 0)) + ' files' : 'No export yet.'}</p>
         <h3>Speech dictionary</h3>
         <p>Whole-phrase aliases applied to recognized or typed text before commands and chat. “alias new york to New York City”.</p>
         <div id="aliasList">${
@@ -836,6 +837,20 @@ export function renderPanel(name, s, ui) {
       });
       click('#exportVault', async () => {
         const result = await request('vault', { action: 'export' });
+        await refresh(true);
+        const last = $('#vaultLast');
+        if (last)
+          last.textContent =
+            'Last export: ' +
+            new Date(result.exportedAt || Date.now()).toLocaleString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit'
+            }) +
+            ' · ' +
+            result.count +
+            ' files';
         notify('Exported ' + result.count + ' Markdown files to ' + result.dir + '.');
       });
       click('#importDocs', async () => {

@@ -452,7 +452,7 @@ export function createHub(
               return { active: until > nowMs, until: until > nowMs ? until : 0 };
             })(),
             focusReceipt: db.focusReceipts?.at?.(-1) || null,
-            vault: { path: vault.getPath(), auto: vault.isAuto() },
+            vault: { path: vault.getPath(), auto: vault.isAuto(), lastExport: vault.status().lastExport, lastCount: vault.status().lastCount },
             receiptsSummary: summarizeReceipts(db),
             aliases: aliases.list(),
             groups: groups.list(),
@@ -1382,6 +1382,26 @@ export function createHub(
     if (/^(?:how did my (?:last )?focus(?: (?:session|block))? go|focus receipt|how was (?:my|the) focus(?: session)?|my last focus(?: session)?)[?.!]*$/i.test(simple)) {
       const receipt = db.focusReceipts?.[db.focusReceipts.length - 1];
       return { reply: receipt ? receipt.text : 'No completed focus sessions yet. Start one in Today, then finish it.' };
+    }
+    if (/^(?:vault status|sync status|when did the vault last (?:sync|export)|vault last export)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Vault status is only available on the host PC.' };
+      const v = vault.status();
+      if (!v.configured) return { reply: 'No vault folder is saved. Set one in Settings → Obsidian / Markdown vault.' };
+      if (!v.lastExport) return { reply: 'Vault folder is saved; no export has run yet.' };
+      const when = new Date(v.lastExport);
+      const stamp = Number.isNaN(+when)
+        ? v.lastExport
+        : when.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      return {
+        reply:
+          'Vault last exported ' +
+          v.lastCount +
+          ' Markdown file' +
+          (v.lastCount === 1 ? '' : 's') +
+          ' at ' +
+          stamp +
+          (v.auto ? '; daily auto-export is on.' : '; daily auto-export is off.')
+      };
     }
     if (/^(?:export (?:my )?(?:notes|vault|everything) to (?:obsidian|my vault|vault)|export vault|sync (?:my )?vault)[?.!]*$/i.test(simple)) {
       try {
