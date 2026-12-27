@@ -676,3 +676,23 @@ test('voice habit streak reports exact-name streak and phones fall through', asy
   res = await hub.handle('owner', 'ask', { text: 'how long is my streak for Water' });
   assert.match(res.reply, /2 days/);
 });
+
+test('voice habit progress lists count habits with value/target owner-only', async (t) => {
+  const { createHub } = await import('../src/hub.js');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-journal-progress-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir, 'https://phone.example');
+  let res = await hub.handle('owner', 'ask', { text: 'habit progress' });
+  assert.match(res.reply, /No count habits yet/);
+  await hub.handle('owner', 'journal', { action: 'habitAdd', name: 'Water', kind: 'count', target: 3, unit: 'glasses' });
+  await hub.handle('owner', 'journal', { action: 'habitAdd', name: 'Stretch' });
+  await hub.handle('owner', 'ask', { text: 'log 2 Water' });
+  res = await hub.handle('owner', 'ask', { text: 'habit progress' });
+  assert.equal(res.reply, 'Count habits: Water 2/3 glasses.');
+  res = await hub.handle('owner', 'ask', { text: 'how are my count habits today' });
+  assert.match(res.reply, /Water 2\/3 glasses/);
+  const code = (await hub.handle('owner', 'code', {})).code;
+  const phone = hub.authenticate(hub.pair(code, 'Phone').key, true);
+  const pr = await hub.handle(phone, 'ask', { text: 'habit progress' });
+  assert.match(pr.reply, /only available on the host PC/);
+});

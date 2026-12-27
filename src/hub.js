@@ -1355,6 +1355,34 @@ export function createHub(
       if (view.note) bits.push('note: “' + view.note.slice(0, 200) + '”');
       return { reply: bits.length ? bits.join('; ') + '.' : 'Nothing logged today yet.' };
     }
+    if (
+      /^(?:habit progress|count habit progress|how are my count habits(?: today)?|my count habits|count habits)[?.!]*$/i.test(
+        simple
+      )
+    ) {
+      if (id !== 'owner') return { reply: 'Journal is only available on the host PC.' };
+      const view = journal.today();
+      const counts = view.habits.filter((h) => h.kind === 'count');
+      if (!counts.length) return { reply: 'No count habits yet.' };
+      return {
+        reply:
+          'Count habits: ' +
+          counts
+            .slice(0, 8)
+            .map(
+              (h) =>
+                h.name +
+                ' ' +
+                (h.value ?? 0) +
+                '/' +
+                h.target +
+                (h.unit ? ' ' + h.unit : '') +
+                (h.done ? ' done' : '')
+            )
+            .join('; ') +
+          '.'
+      };
+    }
     if (/^(?:do (?:that|it) again|repeat (?:that|it)(?: action)?|do that once more|again)[.!]*$/i.test(simple)) {
       const last = db.lastAction;
       if (!last) return { reply: 'Nothing to repeat yet.' };
