@@ -350,4 +350,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #50 shipped; added #53 Today Copy brief idea → strong queued 5 (#23,#26,#51,#52,#53). Live host restarted (pid 80045), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 43 — #51 habit removal, #52 MCP test connection, #53 copy brief, #26 PWA share target, #23 receipts→Skill draft.
 
-## Cycle 43 — pending
+## Cycle 43 — Today habit remove button (#51)
+
+- 16:15–16:19+08:00 (remaining ~4,590s):
+  - Debate #51: Builder — archived habits had no UI path; Skeptic — deleting could lose check-ins; Judge — SHIP trash button per habit row with confirm explaining past check-ins stay in export, reuse existing `habitArchive` op, refresh state.
+  - SHIPPED `a4c2c5c`: `public/today.js` habit rows add `data-habitremove` trash button (aria-label “Remove habit …”); click handler finds habit name, confirms “Remove habit “X”? Past check-ins stay in the journal export.”, posts `journal {action:'habitArchive', id}`, notifies “Habit removed.” and refreshes state. Walkthrough global dialog handler now accepts prompts with a `promptText` variable; verifies UI habit add via prompt + `today-habit-remove` (view has no Walk habit). **273/273 tests**, walkthrough + browser suite pass.
+  - Queue #51 shipped; added #54 push test button idea → strong queued 5 (#23,#26,#52,#53,#54). README journal bullet. Live host restarted (pid 86092), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 44 — #52 MCP client test button, #53 Copy brief, #54 Send test notification, #26 PWA share target, #23 receipts→Skill draft.
+
+## Cycle 44 — pending
