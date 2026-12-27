@@ -374,4 +374,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #54 shipped; added #56 acorn phrase voice idea → strong queued 5 (#23,#26,#53,#55,#56). README push bullet. Live host restarted (pid 91310), `/` 200, live-check clean incl. `testPushButton:1` (not clicked on live host).
 - Verdict: SHIPPED. Next: Cycle 46 — #53 Copy brief, #56 acorn phrase voice, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 46 — pending
+## Cycle 46 — Today Copy brief button (#53)
+
+- 16:27–16:29+08:00 (remaining ~4,010s):
+  - Debate #53: Builder — brief text is useful outside Today; Skeptic — clipboard permission failures must surface cleanly; Judge — SHIP Copy brief button beside Brief me, reuse loaded #briefing if visible else request brief first, write to clipboard, notify.
+  - SHIPPED `e0a55b5`: `public/today.js` dayHead adds **Copy brief** `#copyBrief` (`icon('copy')`); handler uses visible #briefing or fetches `agenda {action:'brief'}`, shows #briefing, checks `navigator.clipboard.writeText`, notifies “Brief copied.” (or “Nothing to copy yet.” / clipboard error). Walkthrough stubs `navigator.clipboard` via addInitScript and verifies `today-copy-brief` (copied text matches briefing header). **275/275 tests**, walkthrough + browser suite pass.
+  - Queue #53 shipped; added #57 Web Share brief idea → strong queued 5 (#23,#26,#55,#56,#57). README Today intro. Live host restarted (pid 93077), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 47 — #56 acorn phrase burying, #57 share brief, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 47 — pending
