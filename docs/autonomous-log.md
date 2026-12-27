@@ -494,4 +494,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #70 shipped; added #71 voice habit progress idea → strong queued 5 (#23,#26,#55,#58,#71). README journal bullet. Live host restarted (pid 132706), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 61 — #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft, #71 habit progress.
 
-## Cycle 61 — pending
+## Cycle 61 — Today loop edit pencil button (#58)
+
+- 17:07–17:13+08:00 (remaining ~1,360s):
+  - Debate #58: Builder — changing loop wording meant close+re-add; Skeptic — row button clutter; Judge — SHIP pencil button in Today loop rows, prefilled prompt, reuse `loops {action:'edit'}` at current version.
+  - SHIPPED `91db004`: `public/today.js` loop rows add `data-looped` pencil (`icon('pencil-line')`) between check/close and drop; handler finds loop text from `data.loops.items`, prompts “Edit loop”, cancels on null, rejects empty with notify, posts edit {id, version, text}, refreshes state. Walkthrough adds loop via hub op, relabels stored loop via prompt and verifies `today-loop-edit` (“Edited loop text”). Walkthrough also calls `hub.clipboard?.stop()` after seeding so background host clipboard reads no longer reorder seeded clips and flake the Inbox clipboard step. **285/285 tests**, walkthrough + browser suite pass.
+  - Queue #58 shipped; added #72 voice loop edit idea → strong queued 5 (#23,#26,#55,#71,#72). README loops bullet. Live host restarted (pid 138960), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 62 — #71 voice habit progress, #72 voice loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft. Wrap-up after deadline epoch.
+
+## Cycle 62 — pending
