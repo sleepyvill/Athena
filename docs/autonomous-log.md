@@ -462,4 +462,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #66 shipped; added #67 dig-ready-acorns voice idea → strong queued 5 (#23,#26,#55,#58,#67). README journal bullet. Live host restarted (pid 120435), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 57 — #67 dig ready acorns, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 57 — pending
+## Cycle 57 — voice dig ready acorns (#67)
+
+- 16:57–16:59+08:00 (remaining ~2,190s):
+  - Debate #67: Builder — digging one by one is slow when several release; Skeptic — bulk opening could surface many private notes; Judge — SHIP max 3 released/due, combined reply capped 500 chars, owner-only, empty state.
+  - SHIPPED `0b2a67a`: `src/hub.js` voice route `dig|open [all] [ready|due] acorns` before phrase-acorn handling; calls `acorns.due()`, takes up to 3 released from `acorns.list()`, digs each collecting text, replies “Opened N acorns: …” or “No acorns are ready to dig yet.”; phones get host-PC message. Test `test/acorns.test.js`: two loop-released acorns opened together (2 acorns, both texts), repeat query empty state, phone blocked. **283/283 tests**, browser suite pass.
+  - Queue #67 shipped; added #68 voice energy/mood readout idea → strong queued 5 (#23,#26,#55,#58,#68). README acorns bullet. Live host restarted (pid 124416), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 58 — #68 energy/mood readout, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 58 — pending
