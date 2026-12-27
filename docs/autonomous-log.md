@@ -262,4 +262,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #39 shipped; added #42 pairing brute-force guard idea → strong queued 5 (#23,#26,#40,#41,#42). README Inbox bullet updated. Live host restarted (pid 38279), `/` 200, live-check clean incl. `clipSearchInput:1`.
 - Verdict: SHIPPED. Next: Cycle 32 — #41 self-check diagnostics (ops/hardening), #40 voice clipboard, or #42 pairing throttle.
 
-## Cycle 32 — pending
+## Cycle 32 — allowlisted self-check diagnostics (#41)
+
+- 15:33–15:37+08:00 (remaining ~7,100s):
+  - Debate #41: Builder — one place to see what is broken across engines/data/features; Skeptic — risk of leaking paths, keys, tokens or content; Judge — SHIP pure allowlisted report builder, owner-only op + voice + Settings card, warnings only for missing core models and feed errors.
+  - SHIPPED `609d0d2`: new `src/selfcheck.js` `buildSelfCheck` (engine booleans, sanitized integer counts, scalar feature flags, six checks, warnings) and `formatSelfCheck` spoken summary; `src/hub.js` `runSelfCheck()` collects engines via `available()/has*`, counts (devices/phones/memories/history/inbox/aliases/groups/watchwords/skills/mcpServers/feeds/feedErrors/calendarFeeds) and feature flags (vaultConfigured/vaultAuto, ambient running/frames, clipboard, timeline, briefAt, lanActive), voice route “self-check / run diagnostics / diagnostics / system check” owner-only; `src/hostops.js` owner op `selfcheck {action:'run'}` → `{report}`; `public/panels.js` Settings **Self-check** section (`#runSelfCheck`, `#selfCheckResult` live region rendering status, warnings list, engines/counts/features lines). Tests `test/selfcheck.test.js`: pure sanitization/warnings/format, hub op counts + vault flag, no path/ownerKey leakage, voice reply, invalid action, phone op/voice rejected. **264/264 tests**, browser suite, walkthrough `selfcheck-ui` pass.
+  - Queue #41 shipped; added #43 MCP `athena_diagnostics` idea → strong queued 5 (#23,#26,#40,#42,#43). README bullet. Live host restarted (pid 41292), `/` 200, live-check clean incl. `selfCheckView: {ok:true, noSecrets:true}`.
+- Verdict: SHIPPED. Next: Cycle 33 — #42 pairing throttle (security), #40 voice clipboard, #26 PWA share target, #23 receipts→Skill draft.
+
+## Cycle 33 — pending
