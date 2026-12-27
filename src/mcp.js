@@ -133,6 +133,11 @@ const tools = [
     name: 'athena_watchword_list',
     description: 'List active watchwords and recent hits.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'athena_diagnostics',
+    description: 'Run Athena self-check: engine readiness, data counts, feature flags and warnings (read-only, no paths or secrets).',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
   }
 ];
 const names = new Set(tools.map((t) => t.name));
@@ -273,6 +278,10 @@ export function createMcp({ handle, weather, calendar, capture, clock = () => ne
         'Watching for: ' + ((state.watchwords || []).map((w) => w.keyword).join(', ') || 'none') +
           '\nRecent hits: ' + ((state.watchHits || []).map((h) => h.keyword + ' — ' + h.text.slice(0, 100)).join(' | ') || 'none')
       );
+    }
+    if (name === 'athena_diagnostics') {
+      const result = await handle('selfcheck', { action: 'run' });
+      return textResult(JSON.stringify(result.report, null, 2));
     }
     return textResult('Unknown tool.', true);
   }

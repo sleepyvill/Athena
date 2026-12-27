@@ -68,3 +68,27 @@ test('hub selfcheck op and voice diagnostics: report counts, no secrets, owner o
   const phoneVoice = await hub.handle(phone, 'ask', { text: 'self check' });
   assert.match(phoneVoice.reply, /only available on the host PC/);
 });
+
+test('MCP athena_diagnostics returns the allowlisted self-check report', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'athena-mcpdiag-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir);
+  const list = await hub.mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const names = list.result.tools.map((tool) => tool.name);
+  assert.ok(names.includes('athena_diagnostics'));
+  const call = await hub.mcp.handle({
+    jsonrpc: '2.0',
+    id: 2,
+    method: 'tools/call',
+    params: { name: 'athena_diagnostics', arguments: {} }
+  });
+  assert.equal(call.result.isError, false);
+  const text = call.result.content[0].text;
+  const report = JSON.parse(text);
+  assert.equal(typeof report.ok, 'boolean');
+  assert.equal(typeof report.engines.chat, 'boolean');
+  assert.equal(report.counts.inbox, 0);
+  assert.ok(Array.isArray(report.warnings));
+  assert.equal(text.includes(dir), false);
+  assert.equal(text.includes(hub.ownerKey), false);
+});
