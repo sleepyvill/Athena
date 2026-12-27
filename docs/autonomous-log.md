@@ -470,4 +470,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #67 shipped; added #68 voice energy/mood readout idea → strong queued 5 (#23,#26,#55,#58,#68). README acorns bullet. Live host restarted (pid 124416), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 58 — #68 energy/mood readout, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 58 — pending
+## Cycle 58 — voice mood/energy readout (#68)
+
+- 16:59–17:01+08:00 (remaining ~2,060s):
+  - Debate #68: Builder — after voice setters a quick readout closes the loop; Skeptic — overlaps journal read; Judge — SHIP short mood/energy/note-only readout (no habits) owner-only, empty state.
+  - SHIPPED `f1be9e5`: `src/hub.js` readout route (`how is my energy|mood`, `what’s my energy|mood`, `my energy|mood [today]`, `how am I feeling`) owner-only; replies `mood N/5; energy N/5; note: “…” .` or “Nothing logged today yet.” Test `test/journal.test.js`: empty state, after mood 3 / energy 5 / note long walk exact reply, alternate phrasings, phone blocked. **284/284 tests**, browser suite pass.
+  - Queue #68 shipped; added #69 Today count habit progress/+1 idea → strong queued 5 (#23,#26,#55,#58,#69). README journal bullet. Live host restarted (pid 126080), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 59 — #69 count habit progress, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 59 — pending
