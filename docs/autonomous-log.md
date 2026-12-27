@@ -182,4 +182,12 @@ Base: 3e3329c (v1.8.0)
   - Queue `9269c14`: #28 marked shipped, duplicate row removed; added #32 PWA manifest shortcuts → strong queued 5 (#23,#26,#30,#31,#32). README Inbox bullet updated. Live host restarted (pid 8386), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 22 — #30 non-secret settings snapshot or #31 timeline retention days.
 
-## Cycle 22 — pending
+## Cycle 22 — screen timeline retention days, opt-in (#31)
+
+- 14:52–14:56+08:00 (remaining ~9,550s):
+  - Debate #31: Builder — timeline can keep captions indefinitely under 5000-row cap; Skeptic — silent deletion surprise; Judge — SHIP opt-in `profile.timelineDays` 0–90 (0 = off default keeps existing cap), explicit label, prune immediately on save + hourly timer + every timeline write, ambient retention narrowed only when lower than 7-day default.
+  - SHIPPED `eb222ee`: `src/capture.js` `timelinePruneBefore(cutoff)` validates cutoff and deletes older rows; `src/ambient.js` `pruneInMemory` uses `min(7d, timelineDays)` when set; `src/hub.js` default `timelineDays ??= 0`, `pruneTimelineNow()`, hourly unref timer, profile validation `Number.isInteger 0..90` with `Timeline retention must be 0 (off) or 1–90 days.`, immediate prune on save, prune on `timeline()` write; `public/panels.js` number field `#f-timelineDays` min 0 max 90 wired into profile save. Tests `test/timeline-retention.test.js` (capture cutoff validation + prune, default off, invalid values rejected, opt-in immediate prune, write-time prune, turn-off keeps rows, ambient 1-day vs 7-day default). **248/248 tests**, browser suite pass.
+  - Queue #31 shipped; added #33 Settings quick filter → strong queued 5 (#23,#26,#30,#32,#33). README timeline bullet updated. Live host restarted (pid 10508), `/` 200, live-check clean incl. `#f-timelineDays` field value 0 min 0 max 90.
+- Verdict: SHIPPED. Next: Cycle 23 — #23 receipt→Skill draft or #30 settings snapshot.
+
+## Cycle 23 — pending
