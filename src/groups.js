@@ -31,6 +31,16 @@ export function createGroups({ db, save = () => {}, clock = () => new Date() } =
       save();
       return { id: item.id, name: item.name, deviceIds: [...ids], created: item.created };
     },
+    update(id, { deviceIds = [] } = {}) {
+      const item = list().find((g) => g.id === id);
+      if (!item) throw new Error('Group not found.');
+      const ids = [...new Set((Array.isArray(deviceIds) ? deviceIds : []).filter((x) => typeof x === 'string'))];
+      if (!ids.length) throw new Error('A group needs at least one device. Remove the whole group instead.');
+      if (ids.length > 10) throw new Error('A group can hold up to 10 devices.');
+      item.deviceIds = ids;
+      save();
+      return { id: item.id, name: item.name, deviceIds: [...ids], created: item.created };
+    },
     remove(id) {
       const before = list().length;
       db.groups = list().filter((g) => g.id !== id);

@@ -2028,6 +2028,21 @@ export function createHub(
         save();
         return { group: item, state: state(id) };
       }
+      if (body.action === 'update') {
+        const rawIds = Array.isArray(body.deviceIds) ? body.deviceIds : [];
+        const visible = new Set(visibleDevices(id).map((d) => d.id));
+        if (!rawIds.length || rawIds.some((did) => typeof did !== 'string' || !visible.has(did))) {
+          throw new InputError('Unknown device for this group.');
+        }
+        let item;
+        try {
+          item = groups.update(body.id, { deviceIds: rawIds });
+        } catch (e) {
+          throw new InputError(e.message || 'Could not update group.');
+        }
+        save();
+        return { group: item, state: state(id) };
+      }
       if (body.action === 'remove') {
         groups.remove(body.id);
         return state(id);

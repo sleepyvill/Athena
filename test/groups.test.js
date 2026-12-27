@@ -75,3 +75,68 @@ test('device group dimension by voice maps brightness', async (t) => {
   assert.equal(ticket.approval, true);
   assert.match(ticket.reply, /desk lights/i);
 });
+
+test('groups store update: dedupe, bounds, unknown group', () => {
+  const db = {};
+  let saves = 0;
+  const g = createGroups({ db, save: () => saves++, clock: () => new Date(1000) });
+  const item = g.add({ name: 'Office', deviceIds: ['d1', 'd2'] });
+  const before = saves;
+  const updated = g.update(item.id, { deviceIds: ['d2', 'd3', 'd3'] });
+  assert.deepEqual(updated.deviceIds, ['d2', 'd3']);
+  assert.ok(saves > before);
+  assert.throws(() => g.update(item.id, { deviceIds: [] }), /at least one device/);
+  assert.throws(() => g.update(item.id, { deviceIds: Array.from({ length: 11 }, (_, i) => 'd' + i) }), /up to 10/);
+  assert.throws(() => g.update('missing', { deviceIds: ['d1'] }), /Group not found/);
+  assert.equal(g.resolve('office').deviceIds.length, 2);
+});
+
+test('groups update through hub validates visible devices and persists', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'athena-groups-upd-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ entity_id: 'x', state: 'on' }));
+  const hub = createHub(dir);
+  for (const [name, entity] of [
+    ['Desk lamp', 'light.desk'],
+    ['Floor lamp', 'light.floor'],
+    ['Kettle', 'switch.kettle']
+  ]) {
+    await hub.handle('owner', 'add', { name, type: 'home', url: 'http://ha.local:8123', token: 't', entity });
+  }
+  let state = await hub.handle('owner', 'state', {});
+  const [desk, floor, kettle] = state.devices;
+  const created = await hub.handle('owner', 'groups', {
+    action: 'add',
+    name: 'Office',
+    deviceIds: [desk.id, floor.id]
+  });
+  const groupId = created.group.id;
+  const updated = await hub.handle('owner', 'groups', {
+    action: 'update',
+    id: groupId,
+    deviceIds: [floor.id, kettle.id]
+  });
+  assert.deepEqual(updated.group.deviceIds, [floor.id, kettle.id]);
+  state = await hub.handle('owner', 'state', {});
+  assert.deepEqual(
+    state.groups.find((g) => g.id === groupId).deviceIds,
+    [floor.id, kettle.id]
+  );
+  await assert.rejects(
+    () => hub.handle('owner', 'groups', { action: 'update', id: groupId, deviceIds: [] }),
+    /Unknown device for this group/
+  );
+  await assert.rejects(
+    () => hub.handle('owner', 'groups', { action: 'update', id: groupId, deviceIds: ['nope'] }),
+    /Unknown device for this group/
+  );
+  await assert.rejects(
+    () => hub.handle('owner', 'groups', { action: 'update', id: 'missing', deviceIds: [desk.id] }),
+    /Group not found/
+  );
+  const stateAfter = await hub.handle('owner', 'state', {});
+  assert.deepEqual(
+    stateAfter.groups.find((g) => g.id === groupId).deviceIds,
+    [floor.id, kettle.id]
+  );
+});

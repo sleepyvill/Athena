@@ -431,11 +431,28 @@ export function renderPanel(name, s, ui) {
         <div id="groupList">${
           (s.groups || [])
             .map((g) => {
-              const names = (g.deviceIds || [])
+              const memberIds = g.deviceIds || [];
+              const names = memberIds
                 .map((did) => (s.devices || []).find((d) => d.id === did)?.name)
                 .filter(Boolean)
                 .join(', ');
-              return `<div class="row"><div><strong>${escape(g.name)}</strong><small>${escape(names || 'no available devices')}</small></div><button type="button" data-removegroup="${escape(g.id)}" aria-label="Remove group">${icon('x')}</button></div>`;
+              const chips = memberIds
+                .map((did) => {
+                  const dev = (s.devices || []).find((d) => d.id === did);
+                  return dev
+                    ? `<button type="button" data-rmgroupdev="${escape(g.id)}|${escape(did)}" aria-label="Remove ${escape(dev.name)} from ${escape(g.name)}">${escape(dev.name)} ${icon('x')}</button>`
+                    : '';
+                })
+                .filter(Boolean)
+                .join(' ');
+              const options = (s.devices || []).filter((d) => !memberIds.includes(d.id));
+              return `<div class="row"><div><strong>${escape(g.name)}</strong><small>${escape(names || 'no available devices')}</small><div class="groupChips">${chips || ''}</div></div>${
+                options.length
+                  ? `<select data-addgroup="${escape(g.id)}" aria-label="Add device to ${escape(g.name)}"><option value="">Add device…</option>${options
+                      .map((d) => `<option value="${escape(d.id)}">${escape(d.name)}</option>`)
+                      .join('')}</select>`
+                  : ''
+              }<button type="button" data-removegroup="${escape(g.id)}" aria-label="Remove group">${icon('x')}</button></div>`;
             })
             .join('') || '<p>No device groups yet.</p>'
         }</div>
@@ -802,6 +819,34 @@ export function renderPanel(name, s, ui) {
           await request('groups', { action: 'remove', id: b.dataset.removegroup });
           await refresh(true);
           open('settings');
+        });
+      for (const b of target.querySelectorAll('[data-rmgroupdev]'))
+        b.onclick = run(async () => {
+          const [gid, did] = String(b.dataset.rmgroupdev || '').split('|');
+          const group = (s.groups || []).find((g) => g.id === gid);
+          if (!group) throw new Error('Group not found.');
+          const deviceIds = (group.deviceIds || []).filter((id) => id !== did);
+          if (!deviceIds.length) throw new Error('A group needs at least one device. Remove the whole group instead.');
+          await request('groups', { action: 'update', id: gid, deviceIds });
+          await refresh(true);
+          open('settings');
+          notify('Group updated.');
+        });
+      for (const sel of target.querySelectorAll('[data-addgroup]'))
+        sel.onchange = run(async () => {
+          const did = sel.value;
+          if (!did) return;
+          const group = (s.groups || []).find((g) => g.id === sel.dataset.addgroup);
+          if (!group) throw new Error('Group not found.');
+          if ((group.deviceIds || []).includes(did)) return;
+          await request('groups', {
+            action: 'update',
+            id: group.id,
+            deviceIds: [...(group.deviceIds || []), did]
+          });
+          await refresh(true);
+          open('settings');
+          notify('Group updated.');
         });
       let haCache = { url: '', token: '', entities: [] };
       click('#discoverHa', async () => {
