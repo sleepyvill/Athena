@@ -166,4 +166,12 @@ Base: 3e3329c (v1.8.0)
   - Live host restarted background (new pid), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 20 — #28 capture hashtags or #22 house status / #23 receipt→Skill draft.
 
-## Cycle 20 — pending
+## Cycle 20 — “How is the house?” device status (#22)
+
+- 14:46–14:47+08:00 (remaining ~10,080s):
+  - Debate #22: Builder — one phrase for a quick house check; Skeptic — HA latency, error device, token exposure, phone scope; Judge — SHIP owner-only, max 5 home devices in parallel, 7s per-device timeout, no persisted state, failures shown as “did not answer”.
+  - SHIPPED `f65efb6`: `src/house.js` `parseStatusReply`/`formatHouse`; hub `houseStatus()` uses `sendDevice(d,'status')` with Promise.race timeout; voice “how is the house?”, “house status”, “check the house”, “how are the lights”, “what’s the house like” (phones get host-PC reply); owner op `house {action:'status'}`. Tests `test/house.test.js`: formatting/parsing/cap, hub mock-HA statuses (`The house: Desk lamp is on; Kettle is off.`), op result, phone rejected. **243/243 tests**, browser suite pass. Queue #22 shipped; added #31 timeline retention days idea → strong queued 5 (#23,#26,#28,#30,#31).
+  - Live host restarted background (new pid 6375); `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 21 — #28 capture hashtags or #23 receipt→Skill draft.
+
+## Cycle 21 — pending
