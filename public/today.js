@@ -193,7 +193,8 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
     const heading = (text, count) => `<h3>${text} <small>${count}</small></h3>`;
     html(`<section id="dayView">
      <div class="dayHead"><div><strong id="dayDate"></strong><small>${data.solo ? 'Independent · This device' : 'Shared with paired devices'}</small></div>
-       <button id="readDay">${icon('volume-2')}Brief me</button></div>
+       <button id="readDay">${icon('volume-2')}Brief me</button>
+       <button id="copyBrief">${icon('copy')}Copy brief</button></div>
      <p id="briefing" hidden></p>
      <div id="selfCheckBanner" class="selfCheckBanner" role="status" hidden></div>
      <div id="dayExtras"></div>
@@ -298,6 +299,29 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
         listenHere(reply);
       } catch (e) {
         if (!panelSignal.aborted) notify(e.message);
+      }
+    };
+    $('#copyBrief').onclick = async () => {
+      try {
+        let reply = $('#briefing').hidden ? '' : $('#briefing').textContent.trim();
+        if (!reply) {
+          const result = await request('agenda', { action: 'brief', solo: data.solo }, panelSignal);
+          if (panelSignal.aborted) return;
+          reply = String(result?.reply || '').trim();
+          if (reply) {
+            $('#briefing').textContent = reply;
+            $('#briefing').hidden = false;
+          }
+        }
+        if (!reply) {
+          notify('Nothing to copy yet.');
+          return;
+        }
+        if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is not available here.');
+        await navigator.clipboard.writeText(reply);
+        notify('Brief copied.');
+      } catch (e) {
+        if (!panelSignal.aborted) notify(e.message || 'Could not copy the brief.');
       }
     };
     function drawSession(t, counts) {

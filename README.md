@@ -25,7 +25,7 @@ Tap the sliders beside **Athena** or press **Ctrl K** or **⌘ K** from the home
 
 ### Today
 
-Tap **Today** at the bottom of the home screen or press **Ctrl Shift Y** or **⌘ Shift Y**. While a timer is running, the countdown replaces the Today label. **Brief me** reads out due items, what’s coming up today, your next priority and your completed task count on this device. It uses Athena’s own lists and the PC’s clock.
+Tap **Today** at the bottom of the home screen or press **Ctrl Shift Y** or **⌘ Shift Y**. While a timer is running, the countdown replaces the Today label. **Brief me** reads out due items, what’s coming up today, your next priority and your completed task count on this device. It uses Athena’s own lists and the PC’s clock. **Copy brief** copies the same briefing text to the clipboard (fetching and showing the briefing first when it isn’t loaded) and notifies “Brief copied.”
 
 | Try saying | What happens |
 | --- | --- |
