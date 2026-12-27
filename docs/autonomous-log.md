@@ -446,4 +446,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #64 shipped; added #65 voice habit undo idea → strong queued 5 (#23,#26,#55,#58,#65). README journal bullet. Live host restarted (pid 113109), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 55 — #65 voice habit undo, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 55 — pending
+## Cycle 55 — voice habit undo (#65)
+
+- 16:49–16:53+08:00 (remaining ~2,620s):
+  - Debate #65: Builder — companion to voice check-off; Skeptic — accidental uncheck, don’t disturb task phrases; Judge — SHIP owner-only exact-name patterns before agenda, clear via setHabit 0, reply if not checked off; phones fall through.
+  - SHIPPED `1885cc5`: `src/hub.js` owner block before `agenda.ask` adds habitUndo regex (`undo [my habit] X`, `mark X not done [today]`, `uncheck X`, `I didn’t do X`), exact lowercase habit match, returns “Habit “X” is not checked off today.” or sets value 0 and replies “Cleared habit “X” for today.” Tests `test/journal.test.js`: undo Stretch done → false, mark Stretch not done → not-checked reply, mark Water not done → cleared; earlier check-off/count/phone checks still pass. **281/281 tests**, browser suite passed on retry (first run hit transient Playwright screenshot 6000ms timeout at mobile `learned` snap under system load 5.9; rerun clean — environmental flake).
+  - Queue #65 shipped; added #66 count-habit increment voice idea → strong queued 5 (#23,#26,#55,#58,#66). README journal bullet. Live host restarted (pid 117891; startup takes >2s under load), `/` 200 on second check, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 56 — #66 count habit increment, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 56 — pending
