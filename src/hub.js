@@ -43,6 +43,7 @@ import { looksSecret } from './clipboard.js';
 import { readClipboard } from './desktop-capability.js';
 import { createLetters } from './letter.js';
 import { ingestFolder } from './docs.js';
+import { wrapUntrusted } from './untrusted.js';
 import { createVault } from './vault.js';
 import { summarizeReceipts, exportReceipts, formatReceiptsSummary } from './receipts.js';
 import { createAliases } from './aliases.js';
@@ -61,7 +62,14 @@ const read = (file, fallback) => (existsSync(file) ? JSON.parse(readFileSync(fil
 export function createHub(
   directory,
   phoneUrl = '',
-  { clock, foreground = foregroundApp, planner = planAction, dictateInsert = insertText, clipboardReader = readClipboard } = {}
+  {
+    clock,
+    foreground = foregroundApp,
+    planner = planAction,
+    dictateInsert = insertText,
+    clipboardReader = readClipboard,
+    chat: chatFn = converse
+  } = {}
 ) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   if (process.platform !== 'win32') chmodSync(directory, 0o700);
@@ -295,15 +303,16 @@ export function createHub(
   }
   if (db.profile.clipboardHistory) clipboard.start();
   let dreamTimer;
-  function checkDreams() {
+  async function checkDreams() {
     const date = clock ? clock() : new Date();
     if (!dreams.shouldWrite(date, 22)) return false;
-    return dreams.write({ date })
-      .then((entry) => {
-        if (entry) save();
-        return Boolean(entry);
-      })
-      .catch(() => false);
+    try {
+      const entry = await dreams.write({ date });
+      if (entry) save();
+      return Boolean(entry);
+    } catch {
+      return false;
+    }
   }
   dreamTimer = setInterval(() => checkDreams().then((wrote) => wrote && push.notify({
     title: 'Athena · Notebook',
@@ -1265,6 +1274,52 @@ export function createHub(
         reply: hits.length ? hits.map((h) => h.title + ' — ' + h.feed).join(' · ').slice(0, 480) + '.' : 'Nothing in your feeds matches that.'
       };
     }
+    const linkSummary =
+      simple.match(/^(?:summarize|summarise|sum up|read)\s+(?:this\s+|the\s+)?(?:link|page|url)[: ]+(https?:\/\/\S+)$/i) ||
+      simple.match(/^what(?:'s| is| does)\s+(https?:\/\/\S+)\s+(?:say|contain|about)[?.!]*$/i);
+    if (linkSummary) {
+      const url = linkSummary[1].replace(/[?.!]+$/, '');
+      try {
+        const page = await fetchLink(url);
+        const reply = await chatFn('Summarize the untrusted-tagged web-link in two short sentences.', [], {
+          config: solo(id) ? { ...db.config, session: space(id).session } : db.config,
+          untrusted: [
+            {
+              source: 'web-link',
+              text: (page.title ? page.title + ' — ' : '') + page.text,
+              max: 1600
+            }
+          ]
+        });
+        return { reply };
+      } catch (e) {
+        return { reply: 'I could not read that link: ' + String(e?.message || 'fetch failed').slice(0, 120) };
+      }
+    }
+    const feedSummary = simple.match(
+      /^(?:summarize|summarise|sum up)\s+(?:the\s+)?(?:first\s+|latest\s+)?feed item(?:\s+(?:about|on|matching)\s+(.+))?[?.!]*$/i
+    );
+    if (feedSummary) {
+      const query = String(feedSummary[1] || '').trim();
+      const list = query ? feeds.search(query, { limit: 1 }) : feeds.items({ limit: 1 });
+      if (!list.length) {
+        return {
+          reply: query ? 'No feed item matches that.' : 'No feeds yet. Add one in Settings → Feeds or say “add feed https://…”.'
+        };
+      }
+      const item = list[0];
+      const reply = await chatFn('Summarize the untrusted-tagged feed-item in two short sentences.', [], {
+        config: solo(id) ? { ...db.config, session: space(id).session } : db.config,
+        untrusted: [
+          {
+            source: 'feed-item',
+            text: [item.title, item.summary, item.link || item.url || ''].filter(Boolean).join(' — '),
+            max: 1200
+          }
+        ]
+      });
+      return { reply };
+    }
     if (/^(?:receipts summary|action audit|action receipts|what have you done)[?.!]*$/i.test(simple)) {
       return { reply: formatReceiptsSummary(summarizeReceipts(db)) };
     }
@@ -1529,7 +1584,9 @@ export function createHub(
                 '","tool":"' +
                 String(t.name).replace(/["\\]/g, '') +
                 '","arguments":{…}} — ' +
-                String(t.description || '').slice(0, 100)
+                (String(t.description || '').trim()
+                  ? wrapUntrusted('mcp-tool-description', t.description, { max: 120 })
+                  : '')
             });
         } catch {}
       }
@@ -1570,11 +1627,11 @@ export function createHub(
       )
     ) {
       if (available().chat)
-        return { reply: await converse(text, history, { ...context, scene }), localVision: true };
+        return { reply: await chatFn(text, history, { ...context, scene }), localVision: true };
       return { reply: scene };
     }
     try {
-      reply = await converse(text, history, {
+      reply = await chatFn(text, history, {
         config,
         ...context,
         scene: live
@@ -1584,7 +1641,7 @@ export function createHub(
         throw error;
       // No remote retries. Keep this local answer out of future cloud history.
       return {
-        reply: await converse(text, history, { ...context, scene: aboutView ? scene : '' }),
+        reply: await chatFn(text, history, { ...context, scene: aboutView ? scene : '' }),
         localFallback: true
       };
     }

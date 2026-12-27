@@ -1,6 +1,7 @@
 import { availableParallelism } from 'node:os';
 import { chatFile, available } from './paths.js';
 import { external } from './providers.js';
+import { UNTRUSTED_RULE } from './untrusted.js';
 
 export const looksLikeAction = (text) =>
   /^(?:please\s+)?(?:open|launch|start|turn|switch|set|dim|play|pause|stop|next|previous|skip|toggle|mute|unmute|volume|run|remind|add|create|make|delete|remove|close|type|send)\b/i.test(
@@ -12,7 +13,7 @@ export function plannerSystem(capabilities) {
 Available capabilities (use only these "do" values and fields):
 ${capabilities.map((c) => '- ' + c.do + ': ' + c.fields).join('\n')}
 Return ONLY compact JSON, no markdown: {"calls":[{"do":"...",...}]}
-Rules: at most 3 calls; use real device names from the context; if the user is just chatting, asking a question, or the command is unsupported, return {"calls":[]}. Never invent state or claims.`;
+Rules: at most 3 calls; use real device names from the context; if the user is just chatting, asking a question, or the command is unsupported, return {"calls":[]}. Never invent state or claims. ${UNTRUSTED_RULE}`;
 }
 
 export function parsePlan(raw) {
