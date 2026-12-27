@@ -99,8 +99,17 @@ export function createHostOps({
               throw new InputError(e.message || 'Invalid vault path.');
             }
           })();
-          return { path, state: state(id) };
+          return { path, auto: vault.isAuto(), state: state(id) };
         }
+        if (body.action === 'setAuto') {
+          try {
+            vault.setAuto(body.enabled === true);
+          } catch (e) {
+            throw new InputError(e.message || 'Set a vault folder path first.');
+          }
+          return { path: vault.getPath(), auto: vault.isAuto(), state: state(id) };
+        }
+        if (body.action === 'auto') return vault.autoMirror(clock ? clock() : new Date());
         if (body.action === 'export') {
           try {
             return vault.exportNow();
@@ -108,7 +117,7 @@ export function createHostOps({
             throw new InputError(e.message || 'Vault export failed.');
           }
         }
-        return { path: vault.getPath() };
+        return { path: vault.getPath(), auto: vault.isAuto() };
       }
       if (op === 'focus') {
         const receipts = db.focusReceipts || [];

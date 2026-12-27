@@ -216,6 +216,10 @@ export function createHub(
   let captureDb;
   const capture = () => (captureDb ??= createCapture(captureFile, { clock }));
   const vault = createVault({ dir: directory, db, capture, journal, clock: clock ? () => clock() : () => new Date() });
+  const vaultTimer = setInterval(() => {
+    vault.autoMirror(clock ? clock() : new Date());
+  }, 10 * 60000);
+  vaultTimer.unref?.();
   let skills = [];
   const skillDir = join(directory, 'skills');
   async function reloadSkills() {
@@ -409,7 +413,7 @@ export function createHub(
               return { active: until > nowMs, until: until > nowMs ? until : 0 };
             })(),
             focusReceipt: db.focusReceipts?.at?.(-1) || null,
-            vault: { path: vault.getPath() },
+            vault: { path: vault.getPath(), auto: vault.isAuto() },
             receiptsSummary: summarizeReceipts(db),
             aliases: aliases.list(),
             groups: groups.list(),

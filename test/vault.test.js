@@ -72,3 +72,26 @@ test('vault path safety and config persistence', (t) => {
   const result = store.exportNow();
   assert.equal(result.count, 0);
 });
+
+test('vault auto-mirror: opt-in, once per local day, missing folder safe', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'athena-vault3-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const vaultDir = join(dir, 'vault');
+  mkdirSync(vaultDir);
+  const store = createVault({ dir, db: { memories: [{ text: 'auto mirror memory' }] }, capture: () => undefined });
+  assert.throws(() => store.setAuto(true), /Set a vault folder path/);
+  assert.equal(store.autoMirror(new Date(2026, 11, 27, 8, 0)).ran, false, 'off by default');
+  store.setPath(vaultDir);
+  assert.equal(store.setAuto(true), true);
+  assert.equal(store.isAuto(), true);
+  const day1 = store.autoMirror(new Date(2026, 11, 27, 8, 0));
+  assert.equal(day1.ran, true);
+  assert.ok(day1.count >= 1);
+  assert.equal(store.autoMirror(new Date(2026, 11, 27, 20, 0)).ran, false, 'once per day');
+  const day2 = store.autoMirror(new Date(2026, 11, 28, 0, 5));
+  assert.equal(day2.ran, true);
+  assert.equal(store.autoMirror(new Date(2026, 11, 28, 9, 0)).ran, false);
+  assert.equal(createVault({ dir, db: {} }).isAuto(), true, 'persisted');
+  store.setAuto(false);
+  assert.equal(store.autoMirror(new Date(2026, 11, 29, 9, 0)).ran, false);
+});

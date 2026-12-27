@@ -385,6 +385,7 @@ export function renderPanel(name, s, ui) {
         <h3>Obsidian / Markdown vault</h3>
         <p>Mirror memories, Inbox notes, journal, notebook, letters and skill notes into <code>&lt;vault&gt;/Athena/</code>. Athena only writes there and never deletes existing files.</p>
         <label for="vaultPath">Vault folder</label><input id="vaultPath" maxlength="300" placeholder="~/Documents/Obsidian" value="${escape(s.vault?.path || '')}">
+        ${check('Auto-export once a day while the host runs', 'vaultAuto', s.vault?.auto === true)}
         <button type="button" id="saveVault" class="wide">${icon('folder')} Save vault path</button>
         <button type="button" id="exportVault" class="wide">${icon('arrow-up-right')} Export to vault now</button>
         <h3>Speech dictionary</h3>
@@ -726,9 +727,10 @@ export function renderPanel(name, s, ui) {
         const path = $('#vaultPath').value.trim();
         if (!path) throw new Error('Enter a vault folder path.');
         await request('vault', { action: 'setPath', path });
+        await request('vault', { action: 'setAuto', enabled: $('#vaultAuto').checked });
         await refresh(true);
         open('settings');
-        notify('Vault path saved.');
+        notify('Vault settings saved.');
       });
       click('#exportVault', async () => {
         const result = await request('vault', { action: 'export' });

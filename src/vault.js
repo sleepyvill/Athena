@@ -184,12 +184,16 @@ export function exportVault({ vaultPath, db, capture, journal, clock = () => new
 export function createVault({ dir, db, capture, journal, clock = () => new Date() } = {}) {
   const file = join(dir, 'vault.json');
   const load = () => {
-    if (!existsSync(file)) return { path: '' };
+    if (!existsSync(file)) return { path: '', auto: false, lastAutoDay: '' };
     try {
       const value = JSON.parse(readFileSync(file, 'utf8'));
-      return { path: typeof value.path === 'string' ? value.path : '' };
+      return {
+        path: typeof value.path === 'string' ? value.path : '',
+        auto: value.auto === true,
+        lastAutoDay: typeof value.lastAutoDay === 'string' ? value.lastAutoDay : ''
+      };
     } catch {
-      return { path: '' };
+      return { path: '', auto: false, lastAutoDay: '' };
     }
   };
   let config = load();
@@ -197,16 +201,42 @@ export function createVault({ dir, db, capture, journal, clock = () => new Date(
     writeFileSync(file + '.tmp', JSON.stringify(config, null, 2), { mode: 0o600 });
     renameSync(file + '.tmp', file);
   };
+  const dayKey = (date) => {
+    const p = (n) => String(n).padStart(2, '0');
+    return date.getFullYear() + '-' + p(date.getMonth() + 1) + '-' + p(date.getDate());
+  };
   return {
     getPath: () => config.path,
+    isAuto: () => config.auto === true,
     setPath(input) {
       config.path = resolveVaultPath(input);
       save();
       return config.path;
     },
+    setAuto(enabled) {
+      if (!config.path) throw new Error('Set a vault folder path first.');
+      config.auto = enabled === true;
+      save();
+      return config.auto;
+    },
     exportNow() {
       if (!config.path) throw new Error('Set a vault folder path first.');
       return exportVault({ vaultPath: config.path, db, capture: capture ? capture() : undefined, journal, clock });
+    },
+    autoMirror(now = clock()) {
+      const date = now instanceof Date ? now : new Date(now);
+      if (!config.auto || !config.path) return { ran: false };
+      if (!existsSync(config.path)) return { ran: false, error: 'Vault folder is no longer available.' };
+      const day = dayKey(date);
+      if (config.lastAutoDay === day) return { ran: false };
+      try {
+        const result = exportVault({ vaultPath: config.path, db, capture: capture ? capture() : undefined, journal, clock: () => date });
+        config.lastAutoDay = day;
+        save();
+        return { ran: true, ...result };
+      } catch (e) {
+        return { ran: false, error: e.message || 'Vault auto export failed.' };
+      }
     }
   };
 }
