@@ -209,7 +209,7 @@ Use the [Android APK or iPhone IPA companion](mobile/README.md) or install the w
 
 Install the **1.2 or newer** companion. Connect your phone to the same private network as your PC. On the PC, open **Devices → Phone sync**, select the home Wi-Fi or Ethernet adapter and click **Enable phone sync & show QR**. In the Athena app, tap **Scan QR code** and confirm the PC address. This mode requires OpenSSL on the PC. The phone checks the PC certificate against the fingerprint in the QR code. Only scan codes on your own PC. The normal camera app and manual address entry require the trusted HTTPS options below.
 
-The PC listens on the selected private IPv4 address, TCP port 47832, for devices on its subnet. Access resumes on restart if the adapter name, address and subnet still match. Turn off network access before changing networks. If the address or certificate changes, scan a fresh code. Turning off access closes the listener and preserves paired devices. Use **Revoke** to remove a pairing.
+The PC listens on the selected private IPv4 address, TCP port 47832, for devices on its subnet. Access resumes on restart if the adapter name, address and subnet still match. Turn off network access before changing networks. If the address or certificate changes, scan a fresh code. Turning off access closes the listener and preserves paired devices. Use **Revoke** to remove a pairing. Pairing codes expire after two minutes and allow five attempts each; a remote client is locked out of the pairing endpoint for five minutes after 10 failed attempts within a five-minute window (`src/server.js`, HTTP 429).
 
 ### Firewall approval
 

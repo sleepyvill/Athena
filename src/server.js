@@ -122,6 +122,10 @@ export function handler(
     );
   let jobs = 0,
     uploads = 0;
+  const pairAttempts = new Map();
+  const PAIR_WINDOW_MS = 5 * 60000;
+  const PAIR_MAX_FAILURES = 10;
+  const PAIR_LOCK_MS = 5 * 60000;
   return async (req, res) => {
     const address = origin || 'http://127.0.0.1:' + req.socket.localPort;
     const send = (value, status = 200, type = 'application/json') => {
@@ -256,7 +260,42 @@ export function handler(
         await lan.enable(body.ip);
         return send({});
       }
-      if (remote && op === 'pair') return send(hub.pair(body.code, body.label));
+      if (remote && op === 'pair') {
+        const ip = req.socket.remoteAddress || 'remote';
+        const nowMs = Date.now();
+        const gate = pairAttempts.get(ip);
+        if (gate && gate.blockedUntil > nowMs) {
+          return send(
+            {
+              error:
+                'Too many pairing attempts. Try again in ' +
+                Math.ceil((gate.blockedUntil - nowMs) / 1000) +
+                's.'
+            },
+            429
+          );
+        }
+        try {
+          const result = hub.pair(body.code, body.label);
+          pairAttempts.delete(ip);
+          return send(result);
+        } catch (e) {
+          const entry =
+            gate && gate.resetAt > nowMs ? gate : { count: 0, resetAt: nowMs + PAIR_WINDOW_MS, blockedUntil: 0 };
+          entry.count++;
+          if (entry.count >= PAIR_MAX_FAILURES) {
+            entry.blockedUntil = nowMs + PAIR_LOCK_MS;
+            entry.count = 0;
+          }
+          pairAttempts.set(ip, entry);
+          if (pairAttempts.size > 500) {
+            for (const [key, item] of pairAttempts) {
+              if (item.resetAt <= nowMs && item.blockedUntil <= nowMs) pairAttempts.delete(key);
+            }
+          }
+          throw e;
+        }
+      }
       if (!remote && op === 'quit' && id === 'owner' && onQuit) {
         res.once('finish', onQuit);
         return send({ stopped: true });
