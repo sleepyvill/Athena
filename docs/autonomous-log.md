@@ -246,4 +246,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #37 shipped; added #40 voice clipboard history summary → strong queued 5 (#23,#26,#38,#39,#40). README Inbox bullet updated. Live host restarted (pid 31484), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 30 — #39 clipboard search, #38 snapshot import, or #40 voice clipboard.
 
-## Cycle 30 — pending
+## Cycle 30 — validated settings snapshot import (#38)
+
+- 15:24–15:29+08:00 (remaining ~7,550s):
+  - Debate #38: Builder — export alone leaves restore manual; Skeptic — partial overwrites, secrets, device IDs meaningless elsewhere; Judge — SHIP narrow import of profile prefs + aliases + active watchwords + skill overrides only, all-or-nothing validation, dry-run preview + confirm, never touch devices/groups/routines/model/secrets/hits.
+  - SHIPPED `acb4e48`: `src/snapshot.js` adds `SnapshotError`, `validateSnapshot` (schema/version, profile types/ranges incl voice/speed/minutes/timelineDays/briefAt/booleans, ≤100 aliases with clean/dedupe, ≤20 watchwords, ≤200 `ask|off` skill overrides) returning parsed sections + counts; `src/hostops.js` snapshot `import` supports `dryRun:true` preview (`skipped: devices, groups, routines, model, secrets`) and applies profile via injected `applyProfile`, replaces `db.aliases` sorted longest-first with UUID ids, replaces active watchword items (keeps hits array), replaces `db.skillPermissions`, saves; `src/hub.js` extracts `applyProfileSettings(next)` from profile op (preserves prune/clipboard/ambient/almanac/breaks reset side effects) and passes it; `public/panels.js` Settings snapshot adds `#snapshotFile` file input, **Preview & import snapshot** button (≤200 KB, JSON parse, dry-run preview counts + confirm dialog, import, refresh/reopen, notify counts), status small. Tests `test/snapshot.test.js` extended: 20 malformed snapshot cases, dry-run no mutation, invalid import leaves state intact, import restores allowlisted sections and phone rejected. **262/262 tests**, browser suite, walkthrough `snapshot-import-ui` pass.
+  - Queue #38 shipped; added #41 self-check diagnostics idea → strong queued 5 (#23,#26,#39,#40,#41). README snapshot bullet updated. Live host restarted (pid 36169), `/` 200, live-check clean incl. `snapshotImportInput:1`.
+- Verdict: SHIPPED. Next: Cycle 31 — #39 clipboard search, #40 voice clipboard history, #41 self-check diagnostics, #23 receipts→Skill draft, #26 PWA share target.
+
+## Cycle 31 — pending
