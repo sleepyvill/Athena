@@ -232,6 +232,7 @@ export function renderPanel(name, s, ui) {
               check('Remember clipboard history on this PC', 'clipboardHistory', p.clipboardHistory === true) +
               check('Remember screen captions while sharing (local timeline)', 'screenTimeline', p.screenTimeline === true) +
               check('Ambient capture: keyframe + OCR while desktop sharing is on', 'ambientCapture', p.ambientCapture === true) +
+              field('Keep screen timeline for days (0 = keep up to 5000 rows)', 'timelineDays', p.timelineDays ?? 0, 'number', 'min="0" max="90"') +
               check('House Almanac (Home Assistant state notes every 2 minutes)', 'almanac', p.almanac === true) +
               field('Morning brief time (HH:MM, empty = off)', 'briefAt', p.briefAt || '', 'text', 'maxlength="5" placeholder="07:30"') +
               '<details><summary>Recognize additional games</summary>' +
@@ -471,6 +472,7 @@ export function renderPanel(name, s, ui) {
         screenTimeline: $('#screenTimeline')?.checked,
         ambientCapture: $('#ambientCapture')?.checked,
         almanac: $('#almanac')?.checked,
+        timelineDays: Number($('#f-timelineDays')?.value || 0),
         briefAt: $('#f-briefAt')?.value?.trim() || '',
         voice: +values.voice,
         speed: +values.speed,

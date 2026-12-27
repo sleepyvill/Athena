@@ -90,7 +90,9 @@ export function createAmbient({
   }
 
   function pruneInMemory() {
-    const cutoff = clock().getTime() - RETENTION_MS;
+    const days = Number(profile()?.timelineDays) || 0;
+    const retention = days > 0 ? Math.min(RETENTION_MS, days * 24 * 60 * 60 * 1000) : RETENTION_MS;
+    const cutoff = clock().getTime() - retention;
     const kept = [];
     let removed = 0;
     for (const entry of entries) {

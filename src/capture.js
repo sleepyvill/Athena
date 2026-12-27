@@ -164,6 +164,7 @@ export function createCapture(file, { clock = () => new Date() } = {}) {
     recentTimeline: db.prepare('SELECT id, at, source, text FROM timeline WHERE at >= ? ORDER BY at DESC LIMIT ?'),
     searchTimeline: db.prepare("SELECT id, at, source, text FROM timeline WHERE lower(text) LIKE '%' || lower(?) || '%' ORDER BY at DESC LIMIT ?"),
     pruneTimeline: db.prepare('DELETE FROM timeline WHERE id NOT IN (SELECT id FROM timeline ORDER BY id DESC LIMIT 5000)'),
+    pruneTimelineBefore: db.prepare('DELETE FROM timeline WHERE at < ?'),
     clearTimeline: db.prepare('DELETE FROM timeline')
   };
 
@@ -223,6 +224,11 @@ export function createCapture(file, { clock = () => new Date() } = {}) {
       return stmt.searchTimeline.all(term, Math.max(1, Math.min(100, Number(limit) || 20)));
     },
     timelineClear: () => stmt.clearTimeline.run().changes,
+    timelinePruneBefore: (cutoff) => {
+      const ms = Number(cutoff);
+      if (!Number.isFinite(ms) || ms <= 0) return 0;
+      return stmt.pruneTimelineBefore.run(ms).changes;
+    },
     close: () => db.close()
   };
 }

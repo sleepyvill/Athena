@@ -116,6 +116,7 @@ export function createHub(
   db.profile.screenTimeline ??= false;
   db.profile.ambientCapture ??= false;
   db.profile.almanac ??= false;
+  db.profile.timelineDays ??= 0;
   db.profile.briefAt ??= '';
   db.dndUntil ??= 0;
   db.receipts ??= [];
@@ -217,6 +218,17 @@ export function createHub(
   const captureFile = join(directory, 'athena.db');
   let captureDb;
   const capture = () => (captureDb ??= createCapture(captureFile, { clock }));
+  function pruneTimelineNow() {
+    const days = Number(db.profile.timelineDays) || 0;
+    if (days <= 0) return 0;
+    const now = clock ? clock() : new Date();
+    const nowMs = now instanceof Date ? now.getTime() : Number(now) || Date.now();
+    return capture().timelinePruneBefore(nowMs - days * 86400000);
+  }
+  const timelinePruneTimer = setInterval(() => {
+    pruneTimelineNow();
+  }, 60 * 60000);
+  timelinePruneTimer.unref?.();
   const vault = createVault({ dir: directory, db, capture, journal, clock: clock ? () => clock() : () => new Date() });
   const vaultTimer = setInterval(() => {
     vault.autoMirror(clock ? clock() : new Date());
@@ -2080,6 +2092,11 @@ export function createHub(
       const screenTimeline = body.screenTimeline ?? db.profile.screenTimeline ?? false;
       const ambientCapture = body.ambientCapture ?? db.profile.ambientCapture ?? false;
       const almanacOn = body.almanac ?? db.profile.almanac ?? false;
+      const timelineDays = body.timelineDays ?? db.profile.timelineDays ?? 0;
+      check(
+        Number.isInteger(timelineDays) && timelineDays >= 0 && timelineDays <= 90,
+        'Timeline retention must be 0 (off) or 1–90 days.'
+      );
       const briefAt = body.briefAt ?? db.profile.briefAt ?? '';
       check(typeof briefAt === 'string' && /^(?:$|(?:[01]\d|2[0-3]):[0-5]\d)$/.test(briefAt), 'Brief time must be HH:MM or empty.');
       check(
@@ -2096,7 +2113,8 @@ export function createHub(
         gamesOnly !== db.profile.gamesOnly ||
         minutes !== db.profile.minutes ||
         games !== db.profile.games;
-      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline, ambientCapture, almanac: almanacOn, briefAt };
+      db.profile = { name, voice, speed, minutes, games, breaks: enabled, gamesOnly, pallasReactions, clipboardHistory, screenTimeline, ambientCapture, almanac: almanacOn, timelineDays, briefAt };
+      if (timelineDays > 0) pruneTimelineNow();
       if (clipboardHistory) clipboard.start();
       else clipboard.stop();
       if (ambientCapture) ambient?.start();
@@ -2224,7 +2242,9 @@ export function createHub(
     timeline(text, source) {
       scanWatchwords(text);
       if (db.profile.screenTimeline !== true) return null;
-      return capture().addTimeline({ text, source });
+      const added = capture().addTimeline({ text, source });
+      pruneTimelineNow();
+      return added;
     },
     authenticate,
     ownerKey,
