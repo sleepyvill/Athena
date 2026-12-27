@@ -515,3 +515,26 @@ test('voice energy commands set 1-5, reject out of range, and stay owner-only', 
   assert.match(pr.reply, /only available on the host PC/);
   assert.equal(hub.journal.view().energy, 2);
 });
+
+test('voice mood commands set 1-5, reject out of range, and stay owner-only', async (t) => {
+  const { createHub } = await import('../src/hub.js');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-journal-mood-voice-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir, 'https://phone.example');
+  let res = await hub.handle('owner', 'ask', { text: 'my mood is 4' });
+  assert.match(res.reply, /Mood set to 4 out of 5/);
+  assert.equal(hub.journal.view().mood, 4);
+  res = await hub.handle('owner', 'ask', { text: 'mood 5 out of 5' });
+  assert.match(res.reply, /Mood set to 5 out of 5/);
+  assert.equal(hub.journal.view().mood, 5);
+  res = await hub.handle('owner', 'ask', { text: 'set my mood to 0' });
+  assert.match(res.reply, /Mood must be between 1 and 5/);
+  assert.equal(hub.journal.view().mood, 5);
+  res = await hub.handle('owner', 'ask', { text: 'how are my habits' });
+  assert.match(res.reply, /mood 5\/5/);
+  const code = (await hub.handle('owner', 'code', {})).code;
+  const phone = hub.authenticate(hub.pair(code, 'Phone').key, true);
+  const pr = await hub.handle(phone, 'ask', { text: 'mood 3' });
+  assert.match(pr.reply, /only available on the host PC/);
+  assert.equal(hub.journal.view().mood, 5);
+});

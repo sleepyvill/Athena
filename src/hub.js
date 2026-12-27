@@ -1222,6 +1222,18 @@ export function createHub(
       journal.setEnergy(score);
       return { reply: 'Energy set to ' + score + ' out of 5.' };
     }
+    const moodSet = simple.match(
+      /^(?:(?:set|log|record)\s+(?:my\s+|today'?s?\s+)?mood(?:\s+(?:to|at|is))?|(?:my\s+|today'?s?\s+)?mood(?:\s*(?:is|at|:|=))?)\s*(\d{1,2})(?:\s*(?:out of|\/)\s*5)?[.!]*$/i
+    );
+    if (moodSet) {
+      if (id !== 'owner') return { reply: 'Journal is only available on the host PC.' };
+      const score = Number(moodSet[1]);
+      if (!Number.isInteger(score) || score < 1 || score > 5) {
+        return { reply: 'Mood must be between 1 and 5.' };
+      }
+      journal.setMood(score);
+      return { reply: 'Mood set to ' + score + ' out of 5.' };
+    }
     if (/^(?:do (?:that|it) again|repeat (?:that|it)(?: action)?|do that once more|again)[.!]*$/i.test(simple)) {
       const last = db.lastAction;
       if (!last) return { reply: 'Nothing to repeat yet.' };
