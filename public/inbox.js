@@ -57,23 +57,46 @@ export function inboxPanel(s, tools) {
       .join('');
   }
 
+  let clipItems = [];
   async function loadClips() {
     const box = document.querySelector('#clipList');
     try {
       const res = await request('clipboard', { action: 'list' });
+      clipItems = (res.items || []).slice(0, 6);
       box.innerHTML = !res.enabled
         ? '<p class="empty">Clipboard history is off in Settings.</p>'
-        : (res.items || [])
-            .slice(0, 6)
+        : clipItems
             .map(
-              (i) =>
-                `<article class="entry cap"><div class="entryLine"><div><strong>${esc(i.text.slice(0, 120))}</strong><small>${new Date(i.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</small></div></div></article>`
+              (i, index) =>
+                `<article class="entry cap"><div class="entryLine"><div><strong>${esc(i.text.slice(0, 120))}</strong><small>${new Date(i.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</small></div><button type="button" data-clip="${index}" aria-label="Save copied text to Inbox">${icon('plus')} Save</button></div></article>`
             )
             .join('') || '<p class="empty">No recent copies.</p>';
     } catch (e) {
       box.innerHTML = '';
     }
   }
+  document.querySelector('#clipList').onclick = async (e) => {
+    const button = e.target.closest('button[data-clip]');
+    if (!button) return;
+    const item = clipItems[Number(button.dataset.clip)];
+    if (!item) return;
+    const text = String(item.text || '').trim();
+    if (!text) return;
+    button.disabled = true;
+    try {
+      const isLink = /^https?:\/\/\S+$/i.test(text);
+      await request(
+        'capture',
+        isLink ? { action: 'add', kind: 'link', url: text } : { action: 'add', kind: 'note', text }
+      );
+      notify('Saved to Inbox.');
+      await load();
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      button.disabled = false;
+    }
+  };
 
   async function loadTimeline() {
     const box = document.querySelector('#timelineList');
