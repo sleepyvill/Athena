@@ -9,7 +9,7 @@ export function inboxPanel(s, tools) {
     <label for="capSearch">Search</label>
     <input id="capSearch" type="search" placeholder="Search notes and links" autocomplete="off">
     <input id="capTag" type="search" placeholder="#hashtag filter" autocomplete="off" aria-label="Filter by hashtag">
-    <div class="row"><small id="capCount">${s.inbox ?? 0} saved</small></div>
+    <div class="row"><small id="capCount">${s.inbox ?? 0} saved</small><button type="button" id="capExportMd">Export Markdown</button><button type="button" id="capExportJson">Export JSON</button></div>
     <div id="capList"></div>
     <section id="capTools">
       <div class="row"><strong>Recent copies</strong><button type="button" id="clearClips">Clear</button></div>
@@ -111,6 +111,77 @@ export function inboxPanel(s, tools) {
   }
   const currentQuery = () => document.querySelector('#capSearch').value.trim();
   const currentTag = () => document.querySelector('#capTag').value.trim();
+  function downloadText(filename, content, type) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  function toMarkdown(items, q, tag) {
+    const head =
+      '# Athena Inbox\n\nExported ' +
+      new Date().toISOString() +
+      ' · ' +
+      items.length +
+      ' item' +
+      (items.length === 1 ? '' : 's') +
+      (q ? ' · search “' + q + '”' : '') +
+      (tag ? ' · tag #' + tag.replace(/^#+/, '') : '') +
+      '\n';
+    const blocks = items.map((item) => {
+      const meta = [];
+      if (item.kind) meta.push('- kind: ' + item.kind);
+      if (item.created) meta.push('- created: ' + new Date(item.created).toISOString());
+      if (item.tags) {
+        const tags = item.tags
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .map((t) => '#' + t)
+          .join(' ');
+        if (tags) meta.push('- tags: ' + tags);
+      }
+      if (item.url) meta.push('- url: ' + item.url);
+      return '## ' + (item.title || 'Note') + '\n' + meta.join('\n') + (item.body ? '\n\n' + item.body : '');
+    });
+    return head + (blocks.length ? '\n' + blocks.join('\n\n') + '\n' : '');
+  }
+  async function exportInbox(format) {
+    try {
+      const q = currentQuery();
+      const tag = currentTag();
+      const result = await request('capture', { action: 'export', q, tag, limit: 500 });
+      const items = (result.items || []).map(({ id, kind, title, body, url, tags, created, source }) => ({
+        id,
+        kind,
+        title,
+        body,
+        url,
+        tags,
+        created,
+        source
+      }));
+      const stamp = new Date().toISOString().slice(0, 10);
+      if (format === 'md') {
+        downloadText('athena-inbox-' + stamp + '.md', toMarkdown(items, q, tag), 'text/markdown');
+      } else {
+        downloadText(
+          'athena-inbox-' + stamp + '.json',
+          JSON.stringify({ exportedAt: new Date().toISOString(), count: items.length, filter: { q, tag }, items }, null, 2),
+          'application/json'
+        );
+      }
+      notify('Exported ' + items.length + ' item' + (items.length === 1 ? '' : 's') + '.');
+    } catch (err) {
+      notify(err.message);
+    }
+  }
+  document.querySelector('#capExportMd').onclick = () => exportInbox('md');
+  document.querySelector('#capExportJson').onclick = () => exportInbox('json');
   document.querySelector('#clearClips').onclick = async () => {
     try {
       await request('clipboard', { action: 'clear' });

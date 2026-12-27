@@ -159,6 +159,15 @@ export function createCapture(file, { clock = () => new Date() } = {}) {
        ORDER BY rank LIMIT ?`
     ),
     export: db.prepare('SELECT * FROM captures WHERE space = ? ORDER BY created'),
+    exportRecent: db.prepare('SELECT * FROM captures WHERE space = ? ORDER BY created DESC, id DESC LIMIT ?'),
+    exportTag: db.prepare(
+      'SELECT * FROM captures WHERE space = ? AND tags LIKE ? ORDER BY created DESC, id DESC LIMIT ?'
+    ),
+    exportSearch: db.prepare(
+      `SELECT c.* FROM captures_fts f JOIN captures c ON c.rowid = f.rowid
+       WHERE captures_fts MATCH ? AND c.space = ? AND (? = '' OR c.tags LIKE ?)
+       ORDER BY rank LIMIT ?`
+    ),
     lastTimeline: db.prepare('SELECT id, text FROM timeline ORDER BY id DESC LIMIT 1'),
     insertTimeline: db.prepare('INSERT INTO timeline(at, source, text) VALUES (?,?,?)'),
     recentTimeline: db.prepare('SELECT id, at, source, text FROM timeline WHERE at >= ? ORDER BY at DESC LIMIT ?'),
@@ -207,6 +216,18 @@ export function createCapture(file, { clock = () => new Date() } = {}) {
     get: (id, { space = 'shared' } = {}) => stmt.get.get(String(id), String(space)) || null,
     count: ({ space = 'shared' } = {}) => stmt.count.get(String(space)).n,
     exportAll: ({ space = 'shared' } = {}) => stmt.export.all(String(space)),
+    exportFiltered: ({ space = 'shared', q = '', tag = '', limit = 500 } = {}) => {
+      const cap = Math.max(1, Math.min(500, Number(limit) || 500));
+      const tagFilter = tag ? String(tag).toLowerCase().replace(/^#+/, '') : '';
+      const terms = String(q || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+      if (!terms.length) {
+        return tagFilter
+          ? stmt.exportTag.all(String(space), '%' + tagFilter + '%', cap)
+          : stmt.exportRecent.all(String(space), cap);
+      }
+      const match = terms.slice(0, 12).map((t) => '"' + t.replace(/"/g, '') + '"*').join(' ');
+      return stmt.exportSearch.all(match, String(space), tagFilter, tagFilter ? '%' + tagFilter + '%' : '', cap);
+    },
     addTimeline: ({ text, source = 'screen' } = {}) => {
       const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 600);
       if (!clean) return null;

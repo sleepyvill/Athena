@@ -1777,7 +1777,12 @@ export function createHub(
         save();
         return { removed: r.removed, inbox: store.count({ space: sp }) };
       }
-      if (body.action === 'export') return { items: store.exportAll({ space: sp }) };
+      if (body.action === 'export') {
+        if (body.q !== undefined || body.tag !== undefined || body.limit !== undefined) {
+          return { items: store.exportFiltered({ space: sp, q: body.q, tag: body.tag, limit: body.limit }) };
+        }
+        return { items: store.exportAll({ space: sp }) };
+      }
       throw new InputError('Unknown capture action.');
     }
     check(id === 'owner', 'Change this on the host PC.');
