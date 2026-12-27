@@ -480,7 +480,7 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
                   .slice(-84)
                   .map((c) => `<i class="${c.value > 0 ? 'on' : ''}" title="${esc(c.day)}"></i>`)
                   .join('');
-                return `<div class="entry habitRow"><div class="entryLine"><div><strong>${esc(h.name)}</strong>${h.question ? '<small>' + esc(h.question) + '</small>' : ''}</div><button type="button" data-habit="${h.id}" data-value="${h.done ? '0' : '1'}" aria-pressed="${!!h.done}" aria-label="Toggle ${esc(h.name)}">${icon(h.done ? 'circle-check' : 'circle')}</button><button type="button" data-habitremove="${esc(h.id)}" aria-label="Remove habit ${esc(h.name)}">${icon('trash-2')}</button></div><div class="heatRow" aria-hidden="true">${cells}</div></div>`;
+                return `<div class="entry habitRow"><div class="entryLine"><div><strong>${esc(h.name)}</strong>${h.kind === 'count' ? `<small>${h.value ?? 0}/${h.target}${h.unit ? ' ' + esc(h.unit) : ''}</small>` : ''}${h.question ? '<small>' + esc(h.question) + '</small>' : ''}</div>${h.kind === 'count' && !h.done ? `<button type="button" data-habitinc="${esc(h.id)}" data-next="${Math.min(h.target, (h.value || 0) + 1)}" aria-label="Add one to ${esc(h.name)}">+1</button>` : ''}<button type="button" data-habit="${h.id}" data-value="${h.done ? '0' : h.kind === 'count' ? h.target : 1}" aria-pressed="${!!h.done}" aria-label="Toggle ${esc(h.name)}">${icon(h.done ? 'circle-check' : 'circle')}</button><button type="button" data-habitremove="${esc(h.id)}" aria-label="Remove habit ${esc(h.name)}">${icon('trash-2')}</button></div><div class="heatRow" aria-hidden="true">${cells}</div></div>`;
               })
               .join('') +
             `<button type="button" class="wide" data-habitadd="1">${icon('plus')} Add habit</button>` +
@@ -553,8 +553,14 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
           .catch((err) => notify(err.message));
         return;
       }
+      if (b.dataset.habitinc) {
+        request('journal', { action: 'habitToggle', habitId: b.dataset.habitinc, value: Number(b.dataset.next) })
+          .then(() => refresh(true))
+          .catch((err) => notify(err.message));
+        return;
+      }
       if (b.dataset.habit) {
-        request('journal', { action: 'habitToggle', habitId: b.dataset.habit, value: b.dataset.value === '1' }).then(() => refresh(true)).catch((err) => notify(err.message));
+        request('journal', { action: 'habitToggle', habitId: b.dataset.habit, value: b.dataset.value === '1' ? 1 : b.dataset.value === '0' ? 0 : Number(b.dataset.value) }).then(() => refresh(true)).catch((err) => notify(err.message));
         return;
       }
       if (b.dataset.habitadd) {
