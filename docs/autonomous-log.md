@@ -326,4 +326,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #48 shipped; added #50 feeds status detail idea → strong queued 5 (#23,#26,#46,#49,#50). README MCP server bullet. Live host restarted (pid 60666), `/` 200, live-check clean incl. `rotateMcpKeyButton:1` (button not clicked on live host so existing `.local/mcp.key` untouched).
 - Verdict: SHIPPED. Next: Cycle 40 — #46 group editing, #49 self-check deep link, #50 feeds status, #26 PWA share target, #23 receipts→Skill draft.
 
-## Cycle 40 — pending
+## Cycle 40 — device group member editing (#46)
+
+- 16:03–16:06+08:00 (remaining ~5,380s):
+  - Debate #46: Builder — changing group membership required deleting and recreating the group; Skeptic — too many controls per row; Judge — SHIP compact member chips (name ×) plus an Add device… select per group, reuse groups store with validation, refresh panel on edit.
+  - SHIPPED `cf96c1c`: `src/groups.js` `update(id, {deviceIds})` validates known group, 1–10 unique string ids (dedupe), saves and returns copy; `src/hub.js` groups op `update` maps against `visibleDevices(id)` (unknown/empty rejects `Unknown device for this group`), wraps store errors as InputError, saves and returns `{group, state}`; `public/panels.js` Device groups rows render per-member buttons `data-rmgroupdev="gid|did"` (aria-label) and `select[data-addgroup]` for non-members; handlers update membership, refresh state/reopen Settings, notify “Group updated.”; removing last member shows error telling user to remove group. Tests `test/groups.test.js`: store update dedupe/bounds/unknown; hub update visible-device validation, persistence, rejections. Walkthrough seeds two Home Assistant devices and verifies `group-remove-device-ui` (1 left) and `group-add-device-ui` (2 devices). **273/273 tests**, browser suite pass.
+  - Queue #46 shipped; added #51 habit removal idea → strong queued 5 (#23,#26,#49,#50,#51). README group bullet. Live host restarted (pid 69970), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 41 — #49 self-check deep link, #50 feeds status, #51 habit removal, #26 PWA share target, #23 receipts→Skill draft.
+
+## Cycle 41 — pending
