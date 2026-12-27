@@ -502,4 +502,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #58 shipped; added #72 voice loop edit idea → strong queued 5 (#23,#26,#55,#71,#72). README loops bullet. Live host restarted (pid 138960), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 62 — #71 voice habit progress, #72 voice loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft. Wrap-up after deadline epoch.
 
-## Cycle 62 — pending
+## Cycle 62 — voice habit progress summary (#71)
+
+- 17:13–17:15+08:00 (remaining ~1,240s):
+  - Debate #71: Builder — count habit progress should be answerable by voice; Skeptic — habits reply already lists done states; Judge — SHIP count-only progress list with value/target/unit/done, empty state, owner-only.
+  - SHIPPED `6510c92`: `src/hub.js` habit progress route (`habit progress`, `count habit progress`, `how are my count habits [today]`, `my count habits`, `count habits`) owner-only; replies `Count habits: Water 2/3 glasses; ...` (max 8) or “No count habits yet.” Test `test/journal.test.js`: empty state, Water count 2/3 glasses after log 2, Stretch yes/no excluded, alternate phrasing, phone blocked. **286/286 tests**, browser suite pass.
+  - Queue #71 shipped; added #73 weekly review editor idea → strong queued 5 (#23,#26,#55,#72,#73). README journal bullet. Live host restarted (pid 140573), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 63 — #72 voice loop edit, #73 weekly review editor, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft. Deadline epoch 1798364124 approaching; wrap-up after epoch.
+
+## Cycle 63 — pending
