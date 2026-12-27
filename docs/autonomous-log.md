@@ -478,4 +478,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #68 shipped; added #69 Today count habit progress/+1 idea → strong queued 5 (#23,#26,#55,#58,#69). README journal bullet. Live host restarted (pid 126080), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 59 — #69 count habit progress, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 59 — pending
+## Cycle 59 — Today count habit progress and +1 step (#69)
+
+- 17:02–17:04+08:00 (remaining ~1,870s):
+  - Debate #69: Builder — count habits hid numeric progress and main toggle only set 1; Skeptic — avoid clutter on yes/no rows; Judge — SHIP `value/target unit` small text plus **+1** button only for count habits not done, main toggle jumps to target (or 0), test via reloaded walkthrough.
+  - SHIPPED `c82e56e`: `public/today.js` habit rows show progress `value/target unit` for `kind==='count'`, render `+1` button `data-habitinc`/`data-next` with aria-label when not done, handler posts `habitToggle` with numeric next value; main `data-habit` toggle now sends target for count habits (instead of 1) and parses numeric data-value. Walkthrough adds count habit Water (target 3 glasses) via journal op, reloads page, verifies `today-count-habit-step` (0/3 glasses visible, +1 → 1/3) and `today-count-habit-toggle` (main toggle → 3/3 done). **284/284 tests**, walkthrough + browser suite pass.
+  - Queue #69 shipped; added #70 voice habit streak idea → strong queued 5 (#23,#26,#55,#58,#70). README journal bullet. Live host restarted (pid 128460), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 60 — #70 voice habit streak, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 60 — pending
