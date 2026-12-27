@@ -8,12 +8,27 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 export function cleanDictation(text) {
   if (typeof text !== 'string') return '';
-  return text
+  let out = text
     .replace(/\b(?:um+|uh+|erm+|hmm+)\b[,.]?/gi, ' ')
     .replace(/\s+/g, ' ')
+    .trim();
+  // Spoken punctuation: terminal markers only at end, comma anywhere as a standalone word,
+  // new line/paragraph as breaks. Literal words like “the period is long” stay untouched.
+  out = out
+    .replace(/\s+(?:new paragraph)\b/gi, '\n\n')
+    .replace(/\s+(?:new line|newline)\b/gi, '\n')
+    .replace(/\s+(?:full stop|period)\s*$/i, '.')
+    .replace(/\s+(?:question mark)\s*$/i, '?')
+    .replace(/\s+(?:exclamation mark|exclamation point)\s*$/i, '!')
+    .replace(/\s+(?:comma)\b/gi, ',');
+  out = out
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
     .replace(/^[,;:\s]+/, '')
-    .trim()
+    .replace(/\s+([,.?!])/g, '$1')
     .replace(/^[a-z]/, (c) => c.toUpperCase());
+  out = out.replace(/([.!?]\s+|\n+)([a-z])/g, (_m, p, c) => p + c.toUpperCase()).trim();
+  return out;
 }
 
 export function sanitizeInsert(text) {

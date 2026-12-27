@@ -1044,3 +1044,12 @@ test('read what I copied: cap, empty, secret refusal, error handling; save copie
   const saved = await hub.handle('owner', 'ask', { text: 'save what I copied' });
   assert.match(saved.reply, /Saved the clipboard/);
 });
+
+test('dictation spoken punctuation: terminal marks, commas, new lines, literal words kept', () => {
+  assert.equal(cleanDictation('hello comma world period'), 'Hello, world.');
+  assert.equal(cleanDictation('is it ready question mark'), 'Is it ready?');
+  assert.equal(cleanDictation('line one new line line two exclamation mark'), 'Line one\nLine two!');
+  assert.equal(cleanDictation('send it new paragraph second part full stop'), 'Send it\n\nSecond part.');
+  assert.equal(cleanDictation('the period is long'), 'The period is long');
+  assert.equal(cleanDictation('uh, so i think, um, we ship it'), 'So i think, we ship it');
+});
