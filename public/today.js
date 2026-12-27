@@ -457,13 +457,22 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
         if (j) {
           const dream = data.dream;
           journalBox.innerHTML =
-            heading('Journal', j.mood ? 'mood ' + j.mood + '/5' : 'not checked in') +
+            heading(
+              'Journal',
+              (j.mood ? 'mood ' + j.mood + '/5' : 'not checked in') + (j.energy ? ' · energy ' + j.energy + '/5' : '')
+            ) +
             `<div class="moodRow" role="group" aria-label="Mood today">${[1, 2, 3, 4, 5]
               .map(
                 (n) =>
                   `<button type="button" data-jmood="${n}" aria-pressed="${j.mood === n}" aria-label="Mood ${n} of 5">${['😞', '😕', '😐', '🙂', '😄'][n - 1]}</button>`
               )
               .join('')}</div>` +
+            `<div class="energyRow"><small>Energy</small><div class="moodRow" role="group" aria-label="Energy today">${[1, 2, 3, 4, 5]
+              .map(
+                (n) =>
+                  `<button type="button" data-jenergy="${n}" aria-pressed="${j.energy === n}" aria-label="Energy ${n} of 5">${n}</button>`
+              )
+              .join('')}</div></div>` +
             `<div class="jNote"><input id="jNote" maxlength="4000" placeholder="One line about today" value="${esc(j.note || '')}"><button type="button" data-jnote="1">${icon('check')}</button></div>` +
             (j.habits || [])
               .map((h) => {
@@ -516,6 +525,10 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
       if (!b) return;
       if (b.dataset.jmood) {
         request('journal', { action: 'mood', score: Number(b.dataset.jmood) }).then(() => refresh(true)).catch((err) => notify(err.message));
+        return;
+      }
+      if (b.dataset.jenergy) {
+        request('journal', { action: 'energy', score: Number(b.dataset.jenergy) }).then(() => refresh(true)).catch((err) => notify(err.message));
         return;
       }
       if (b.dataset.jnote) {

@@ -2807,6 +2807,10 @@ kbd {
 .moodRow { display: flex; gap: 8px; margin: 8px 0; }
 .moodRow button { flex: 1; font-size: 22px; padding: 6px; border-radius: 12px; background: #ffffff0d; border: 1px solid transparent; }
 .moodRow button[aria-pressed='true'] { border-color: #cebcff; background: #cebcff22; }
+.energyRow { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.energyRow small { opacity: 0.7; min-width: 46px; }
+.energyRow .moodRow { margin: 0; flex: 1; }
+.energyRow .moodRow button { font-size: 15px; padding: 4px 6px; }
 .jNote { display: flex; gap: 8px; margin: 8px 0; }
 .jNote input { flex: 1; min-width: 0; }
 .dreamPage { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: #ffffff0d; }
