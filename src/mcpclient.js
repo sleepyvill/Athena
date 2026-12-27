@@ -290,12 +290,7 @@ export function createMcpClient({ file, fetchImpl = (...a) => fetch(...a), clock
     return value.result;
   }
 
-  async function tools(serverId) {
-    const server = find(serverId);
-    const fresh = cache.get(serverId);
-    if (fresh && now() - fresh.at < TOOLS_TTL) {
-      return fresh.tools.map((t) => ({ ...t }));
-    }
+  async function fetchTools(server) {
     await request(
       server,
       'initialize',
@@ -321,8 +316,38 @@ export function createMcpClient({ file, fetchImpl = (...a) => fetch(...a), clock
             : { type: 'object', properties: {} }
       });
     }
+    return list;
+  }
+
+  async function tools(serverId) {
+    const server = find(serverId);
+    const fresh = cache.get(serverId);
+    if (fresh && now() - fresh.at < TOOLS_TTL) {
+      return fresh.tools.map((t) => ({ ...t }));
+    }
+    const list = await fetchTools(server);
     cache.set(serverId, { at: now(), tools: list });
     return list.map((t) => ({ ...t }));
+  }
+
+  async function testServer({ url, token } = {}) {
+    const normalized = checkUrl(url);
+    let cleanToken = '';
+    if (token !== undefined && token !== null && token !== '') {
+      if (typeof token !== 'string') throw new Error('token must be a string');
+      if (token.length > MAX_TOKEN) throw new Error(`token must be at most ${MAX_TOKEN} characters`);
+      cleanToken = token.trim();
+    }
+    const probe = {
+      id: '__test__',
+      name: 'Test',
+      url: normalized.value,
+      token: cleanToken,
+      enabled: true,
+      created: new Date(now()).toISOString()
+    };
+    const list = await fetchTools(probe);
+    return { ok: true, toolCount: list.length, tools: list.slice(0, 5).map((t) => t.name) };
   }
 
   async function call(serverId, tool, args = {}) {
@@ -380,5 +405,5 @@ export function createMcpClient({ file, fetchImpl = (...a) => fetch(...a), clock
     return matches;
   }
 
-  return { listServers, addServer, removeServer, setEnabled, request, tools, call, searchTools };
+  return { listServers, addServer, removeServer, setEnabled, request, tools, call, searchTools, testServer };
 }

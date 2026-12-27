@@ -406,3 +406,27 @@ test('searchTools searches enabled servers, swallows per-server failures and cap
   assert.equal(capped[0].name, 'tool_0');
   assert.equal(capped[19].name, 'tool_19');
 });
+
+test('testServer probes tools without saving a server and rejects bad URL', async (t) => {
+  let authSeen = '';
+  const mock = mockFetch(({ body, options }) => {
+    authSeen = options.headers.authorization || '';
+    if (body.method === 'initialize') return jsonRpc(body, {});
+    if (body.method === 'notifications/initialized') return new Response(null, { status: 202 });
+    return jsonRpc(body, {
+      tools: [
+        { name: 'lookup', description: 'Find telescope', inputSchema: { type: 'object' } },
+        { name: 'second' }
+      ]
+    });
+  });
+  const file = tempFile(t);
+  const c = createMcpClient({ file, fetchImpl: mock.fetchImpl });
+  const result = await c.testServer({ url: 'https://probe.example.com/mcp', token: 'probe-token' });
+  assert.deepEqual(result, { ok: true, toolCount: 2, tools: ['lookup', 'second'] });
+  assert.equal(authSeen, 'Bearer probe-token');
+  assert.equal(c.listServers().length, 0);
+  assert.equal(existsSync(file), false);
+  await assert.rejects(() => c.testServer({ url: 'http://example.com/mcp' }), /localhost/);
+  await assert.rejects(() => c.testServer({ url: 'https://probe.example.com/mcp', token: 5 }), /token/);
+});

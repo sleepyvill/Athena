@@ -331,6 +331,8 @@ export function renderPanel(name, s, ui) {
         <label for="mcpUrl">Server URL</label><input id="mcpUrl" placeholder="http://127.0.0.1:3000/mcp">
         <label for="mcpToken">Bearer token (optional)</label><input id="mcpToken" type="password" autocomplete="off">
         <button type="button" id="addMcpServer" class="wide">${icon('plus')} Add MCP server</button>
+        <button type="button" id="testMcpServer" class="wide">Test connection (not saved)</button>
+        <small id="mcpTestStatus" role="status"></small>
         <h3>Voiceprints</h3>
         <p>Record 3 seconds of speech to identify a household member on voice turns. Audio is discarded after the embedding is computed.</p>
         <div id="speakerList">${
@@ -941,6 +943,28 @@ export function renderPanel(name, s, ui) {
         open('settings');
         notify('MCP server added.');
       });
+      if ($('#testMcpServer'))
+        click('#testMcpServer', async () => {
+          const url = $('#mcpUrl').value.trim();
+          const token = $('#mcpToken').value.trim();
+          if (!url) throw new Error('Enter an MCP server URL first.');
+          const statusEl = $('#mcpTestStatus');
+          if (statusEl) statusEl.textContent = 'Testing…';
+          try {
+            const result = await request('mcpClient', { action: 'test', url, token: token || undefined });
+            if (statusEl)
+              statusEl.textContent =
+                'Connected · ' +
+                result.toolCount +
+                ' tool' +
+                (result.toolCount === 1 ? '' : 's') +
+                (result.tools?.length ? ' · ' + result.tools.join(', ') : '');
+            notify('MCP connection OK.');
+          } catch (e) {
+            if (statusEl) statusEl.textContent = 'Failed: ' + String(e.message || 'connection failed').slice(0, 160);
+            throw e;
+          }
+        });
       for (const b of target.querySelectorAll('[data-removemcp]'))
         b.onclick = run(async () => {
           await request('mcpClient', { action: 'remove', id: b.dataset.removemcp });

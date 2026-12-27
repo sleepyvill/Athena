@@ -2061,6 +2061,13 @@ export function createHub(
         return state(id);
       }
       if (body.action === 'enable') return { server: mcpClient.setEnabled(body.id, body.enabled === true), state: state(id) };
+      if (body.action === 'test') {
+        try {
+          return await mcpClient.testServer({ url: body.url, token: body.token });
+        } catch (e) {
+          throw new InputError(e.message || 'MCP connection test failed.');
+        }
+      }
       if (body.action === 'list') return { servers: mcpClient.listServers() };
       if (body.action === 'tools') return { tools: await mcpClient.tools(body.serverId) };
       if (body.action === 'search') return { tools: await mcpClient.searchTools(String(body.q || '')) };
