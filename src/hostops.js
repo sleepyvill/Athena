@@ -28,7 +28,8 @@ export function createHostOps({
   checkAlmanac,
   skills,
   routines,
-  applyProfile
+  applyProfile,
+  selfCheck
 }) {
   const nowMs = () => (clock ? +clock() : Date.now());
   return {
@@ -84,6 +85,10 @@ export function createHostOps({
           return { imported: true, counts: parsed.counts, skipped, state: state(id) };
         }
         throw new InputError('Unknown snapshot action.');
+      }
+      if (op === 'selfcheck') {
+        if (body.action !== 'run') throw new InputError('Unknown selfcheck action.');
+        return { report: typeof selfCheck === 'function' ? selfCheck() : null };
       }
       if (op === 'clipboard') {
         if (body.action === 'list' || body.action === 'search')

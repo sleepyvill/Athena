@@ -44,6 +44,7 @@ import { readClipboard } from './desktop-capability.js';
 import { createLetters } from './letter.js';
 import { ingestFolder } from './docs.js';
 import { wrapUntrusted } from './untrusted.js';
+import { buildSelfCheck, formatSelfCheck } from './selfcheck.js';
 import { createVault } from './vault.js';
 import { summarizeReceipts, exportReceipts, formatReceiptsSummary } from './receipts.js';
 import { createAliases } from './aliases.js';
@@ -667,6 +668,42 @@ export function createHub(
     return { results, text: formatHouse(results) };
   }
 
+  function runSelfCheck() {
+    const now = clock ? clock() : new Date();
+    const feedList = feeds.listFeeds();
+    const ambientStatus = ambient?.status ? ambient.status() : { running: false, count: 0 };
+    return buildSelfCheck({
+      engines: { ...available(), parakeet: hasParakeet(), vision: hasVision(), wake: hasWake() },
+      counts: {
+        devices: db.devices?.length || 0,
+        phones: db.phones?.length || 0,
+        memories: db.memories?.length || 0,
+        history: db.history?.length || 0,
+        inbox: capture().count({ space: 'shared' }),
+        aliases: aliases.list().length,
+        groups: groups.list().length,
+        watchwords: watchwords.list().length,
+        skills: skills.filter((s) => s.valid).length,
+        mcpServers: mcpClient.listServers().length,
+        feeds: feedList.length,
+        feedErrors: feedList.filter((f) => f.error).length,
+        calendarFeeds: calendar.summary().length
+      },
+      features: {
+        vaultConfigured: Boolean(vault.getPath()),
+        vaultAuto: vault.isAuto() === true,
+        ambientRunning: ambientStatus.running === true,
+        ambientFrames: ambientStatus.count || 0,
+        clipboardHistory: db.profile.clipboardHistory === true,
+        screenTimeline: db.profile.screenTimeline === true,
+        timelineDays: Number(db.profile.timelineDays) || 0,
+        briefAt: typeof db.profile.briefAt === 'string' ? db.profile.briefAt : '',
+        lanActive: Boolean(phonePin)
+      },
+      clock: () => now
+    });
+  }
+
   async function groupCommand(id, group, verb, brightness) {
     const members = group.deviceIds
       .map((did) => visibleDevices(id).find((d) => d.id === did))
@@ -932,6 +969,10 @@ export function createHub(
     if (/^(?:how is the house|house status|check the house|how are the lights|what(?:'s| is) the house like)[?.!]*$/i.test(simple)) {
       if (id !== 'owner') return { reply: 'House status is only available on the host PC.' };
       return { reply: (await houseStatus()).text };
+    }
+    if (/^(?:self[- ]?check|run (?:a )?(?:self[- ]?check|diagnostics)|diagnostics|system check)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Diagnostics are only available on the host PC.' };
+      return { reply: formatSelfCheck(runSelfCheck()) };
     }
     if (/^(?:device groups|list groups|groups|my groups)[?.!]*$/i.test(simple)) {
       const list = groups.list();
@@ -2251,7 +2292,8 @@ export function createHub(
     checkAlmanac,
     skills: () => skills,
     routines,
-    applyProfile: applyProfileSettings
+    applyProfile: applyProfileSettings,
+    selfCheck: runSelfCheck
   });
   const mcp = createMcp({
     handle: (op, body) => handle('owner', op, body),

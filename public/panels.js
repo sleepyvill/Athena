@@ -459,6 +459,9 @@ export function renderPanel(name, s, ui) {
         .map(([value, label]) => option(value, label, Number(localStorage.athenaFps) || 60))
         .join('')}</select>
       <p>Uses your display’s refresh rate up to this limit. Reduced motion follows the system setting.</p>
+      <h3>Self-check</h3>
+      <button type="button" id="runSelfCheck" class="wide">${icon('shield-check')} Run self-check</button>
+      <div id="selfCheckResult" role="status"></div>
       <h3>Local engines</h3>
       ${Object.entries({
         chat: 'Qwen3 · conversation',
@@ -731,6 +734,39 @@ export function renderPanel(name, s, ui) {
         open('settings');
         notify('Imported snapshot · ' + result.counts.aliases + ' aliases, ' + result.counts.watchwords + ' watchwords.');
       });
+      if ($('#runSelfCheck'))
+        click('#runSelfCheck', async () => {
+          const result = await request('selfcheck', { action: 'run' });
+          const r = result.report;
+          const box = $('#selfCheckResult');
+          if (!r) {
+            box.textContent = 'Self-check is unavailable.';
+            return;
+          }
+          const engines = Object.entries(r.engines || {})
+            .map(([k, v]) => k + ' ' + (v ? 'ready' : 'missing'))
+            .join(' · ');
+          const counts = Object.entries(r.counts || {})
+            .map(([k, v]) => k + ': ' + v)
+            .join(' · ');
+          const features = Object.entries(r.features || {})
+            .map(([k, v]) => k + ': ' + (typeof v === 'boolean' ? (v ? 'on' : 'off') : v))
+            .join(' · ');
+          const warnings = Array.isArray(r.warnings) ? r.warnings : [];
+          box.innerHTML =
+            '<p><strong>' +
+            escape(r.ok ? 'All checks normal.' : warnings.length + ' warning' + (warnings.length === 1 ? '' : 's')) +
+            '</strong></p>' +
+            (warnings.length ? '<ul>' + warnings.map((w) => '<li>' + escape(w) + '</li>').join('') + '</ul>' : '') +
+            '<p>' +
+            escape(engines) +
+            '</p><p>' +
+            escape(counts) +
+            '</p><p>' +
+            escape(features) +
+            '</p>';
+          notify(r.ok ? 'Self-check passed.' : 'Self-check found ' + warnings.length + ' warning(s).');
+        });
       click('#addGroup', async () => {
         const name = $('#groupName').value.trim();
         const deviceNames = $('#groupDevices')
