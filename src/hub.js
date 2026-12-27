@@ -1244,6 +1244,23 @@ export function createHub(
       journal.setNote(text);
       return { reply: 'Journal note saved.' };
     }
+    if (
+      /^(?:what did i journal(?: today)?|read (?:me )?(?:my |today'?s? |the )?journal(?: note)?|my journal (?:today|note)|journal today)[?.!]*$/i.test(
+        simple
+      )
+    ) {
+      if (id !== 'owner') return { reply: 'Journal is only available on the host PC.' };
+      const view = journal.today();
+      const bits = [];
+      if (view.mood) bits.push('mood ' + view.mood + '/5');
+      if (view.energy) bits.push('energy ' + view.energy + '/5');
+      if (view.note) bits.push('note: “' + view.note.slice(0, 300) + '”');
+      const habits = view.habits.map((h) => h.name + (h.done ? ' done' : ' not yet'));
+      if (habits.length) bits.push('habits: ' + habits.join(', '));
+      return {
+        reply: bits.length ? 'Today: ' + bits.join('; ') + '.' : 'Nothing logged in today’s journal yet.'
+      };
+    }
     if (/^(?:do (?:that|it) again|repeat (?:that|it)(?: action)?|do that once more|again)[.!]*$/i.test(simple)) {
       const last = db.lastAction;
       if (!last) return { reply: 'Nothing to repeat yet.' };
