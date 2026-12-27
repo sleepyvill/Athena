@@ -1206,8 +1206,21 @@ export function createHub(
       const habits = view.habits.map((h) => h.name + (h.done ? ' done' : ' not yet'));
       const bits = [];
       if (view.mood) bits.push('mood ' + view.mood + '/5');
+      if (view.energy) bits.push('energy ' + view.energy + '/5');
       if (habits.length) bits.push(habits.join(', '));
       return { reply: bits.length ? bits.join('; ') + '.' : 'No check-in or habits logged yet today.' };
+    }
+    const energySet = simple.match(
+      /^(?:(?:set|log|record)\s+(?:my\s+|today'?s?\s+)?energy(?:\s+(?:to|at|is))?|(?:my\s+|today'?s?\s+)?energy(?:\s*(?:is|at|:|=))?)\s*(\d{1,2})(?:\s*(?:out of|\/)\s*5)?[.!]*$/i
+    );
+    if (energySet) {
+      if (id !== 'owner') return { reply: 'Journal is only available on the host PC.' };
+      const score = Number(energySet[1]);
+      if (!Number.isInteger(score) || score < 1 || score > 5) {
+        return { reply: 'Energy must be between 1 and 5.' };
+      }
+      journal.setEnergy(score);
+      return { reply: 'Energy set to ' + score + ' out of 5.' };
     }
     if (/^(?:do (?:that|it) again|repeat (?:that|it)(?: action)?|do that once more|again)[.!]*$/i.test(simple)) {
       const last = db.lastAction;

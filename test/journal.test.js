@@ -492,3 +492,26 @@ test('validation rejects bad values and caps active habits at 30', (t) => {
   assert.equal(j.today().habits.length, 30);
   assert.throws(() => j.addHabit({ name: 'Habit 32' }), /30/);
 });
+
+test('voice energy commands set 1-5, reject out of range, and stay owner-only', async (t) => {
+  const { createHub } = await import('../src/hub.js');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-journal-voice-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir, 'https://phone.example');
+  let res = await hub.handle('owner', 'ask', { text: 'my energy is 4' });
+  assert.match(res.reply, /Energy set to 4 out of 5/);
+  assert.equal(hub.journal.view().energy, 4);
+  res = await hub.handle('owner', 'ask', { text: 'energy 2 out of 5' });
+  assert.match(res.reply, /Energy set to 2 out of 5/);
+  assert.equal(hub.journal.view().energy, 2);
+  res = await hub.handle('owner', 'ask', { text: 'set my energy to 9' });
+  assert.match(res.reply, /Energy must be between 1 and 5/);
+  assert.equal(hub.journal.view().energy, 2);
+  res = await hub.handle('owner', 'ask', { text: 'how are my habits' });
+  assert.match(res.reply, /energy 2\/5/);
+  const code = (await hub.handle('owner', 'code', {})).code;
+  const phone = hub.authenticate(hub.pair(code, 'Phone').key, true);
+  const pr = await hub.handle(phone, 'ask', { text: 'energy 4' });
+  assert.match(pr.reply, /only available on the host PC/);
+  assert.equal(hub.journal.view().energy, 2);
+});
