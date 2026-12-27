@@ -214,4 +214,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #32 shipped; added #36 feed list save-to-Inbox idea → strong queued 5 (#23,#26,#34,#35,#36). README PWA shortcuts bullet. Live host restarted (pid 20249), `/` 200, live-check clean incl. `pwaShortcutBoot: {panel:'inbox', queryCleared:true}`; served manifest lists all four shortcuts.
 - Verdict: SHIPPED. Next: Cycle 26 — #34 Inbox export or #23 receipts→Skill draft / #35 untrusted boundary.
 
-## Cycle 26 — pending
+## Cycle 26 — filtered Inbox export as Markdown and JSON (#34)
+
+- 15:08–15:11+08:00 (remaining ~8,670s):
+  - Debate #34: Builder — notes should leave the app easily; Skeptic — private data and full bodies, avoid server-side file writes; Judge — SHIP owner-triggered browser download bounded to 500 items, follows current q/tag filter, JSON has only clean item fields.
+  - SHIPPED `4d99912`: `src/capture.js` `exportFiltered({space,q,tag,limit})` with recent/tag/FTS statements capped 1..500 newest first, returns full bodies; `src/hub.js` capture `export` uses filtered path when q/tag/limit present (unfiltered `exportAll` unchanged); `public/inbox.js` adds **Export Markdown** / **Export JSON** buttons, sanitized item projection, filtered filename `athena-inbox-YYYY-MM-DD.md|json`, Markdown header/metadata/body blocks, notify count. Tests `test/inbox-export.test.js` (full bodies, limit, q/tag/both, space isolation, hub filtered vs raw). **254/254 tests**, browser suite, walkthrough incl. `inbox-export-json` + `inbox-export-md-filtered` downloads pass.
+  - Queue #34 shipped; added #37 clipboard→Save to Inbox → strong queued 5 (#23,#26,#35,#36,#37). README Inbox bullet. Live host restarted (pid 22613), `/` 200, live-check clean incl. `inboxExportButton:true`.
+- Verdict: SHIPPED. Next: Cycle 27 — #35 untrusted content boundary (security cycle) or #36 feeds list / #23 receipt→Skill draft.
+
+## Cycle 27 — pending
