@@ -414,4 +414,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #60 shipped; added #61 voice mood idea → strong queued 5 (#23,#26,#55,#58,#61). README journal bullet. Live host restarted (pid 101131), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 51 — #61 voice mood, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 51 — pending
+## Cycle 51 — voice mood journal command (#61)
+
+- 16:39–16:41+08:00 (remaining ~3,270s):
+  - Debate #61: Builder — mood is Today-UI only while energy now has voice; Skeptic — phrasing collisions; Judge — SHIP matching explicit pattern family, 1–5 range reply, owner-only, include in habits reply.
+  - SHIPPED `9bc83d9`: `src/hub.js` moodSet regex (my mood is N / mood N [out of 5] / set my mood to N) sets `journal.setMood`, rejects out-of-range with “Mood must be between 1 and 5.”, owner-only host-PC message for phones. Test `test/journal.test.js`: owner set 4, mood 5 out of 5, 0 rejected leaves 5, habits reply has mood 5/5, phone blocked unchanged. **278/278 tests**, browser suite pass.
+  - Queue #61 shipped; added #62 voice journal note idea → strong queued 5 (#23,#26,#55,#58,#62). README journal bullet. Live host restarted (pid 102872), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 52 — #62 voice journal note, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 52 — pending
