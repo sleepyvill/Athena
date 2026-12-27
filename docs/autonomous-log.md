@@ -150,4 +150,12 @@ Base: 3e3329c (v1.8.0)
   - Live host restarted with fresh background process; `/` 200; live-check clean. (A live CLI probe created a real “snooze test” timer; cleaned via `stop the snooze test timer`.)
 - Verdict: SHIPPED. Next: Cycle 18 — #21 vault auto-mirror or #22 house status / #23 receipt→Skill draft.
 
-## Cycle 18 — pending
+## Cycle 18 — opt-in daily vault auto-mirror (#21)
+
+- 06:22–14:43+08:00 (session resumed; wall clock advanced; remaining ~10,330s):
+  - Debate #21: Builder — manual “Export vault” easy to forget; Skeptic — timer writing to user folder must be opt-in, no writes outside `Athena/`, missing folder safe; Judge — SHIP opt-in checkbox, at most once per local day, re-arms next day.
+  - SHIPPED `e72c459`: `src/vault.js` config `{path, auto, lastAutoDay}`; `setAuto` requires saved path; `autoMirror(now)` exports once per local day via `exportVault`, returns `{ran,count,...}` or `{ran:false,error}` when folder vanished; `isAuto()`. Hub `state.vault:{path,auto}`, 10-min unref timer; hostops `vault setAuto/auto/status`; Settings vault checkbox; saveVault saves path + auto. Tests `test/vault.test.js` (off default, requires path, once/day, next-day re-arm, persisted, missing folder). **240/240 tests**, browser suite, walkthrough pass. Queue #21 shipped; added #29 dictation spoken punctuation → strong queued 5 (#22,#23,#26,#28,#29).
+  - Live host restarted with fresh background process (pid 2559); `/` 200; live-check clean with `.local/owner.key`.
+- Verdict: SHIPPED. Next: Cycle 19 — #29 dictation punctuation or #28 capture hashtags.
+
+## Cycle 19 — pending
