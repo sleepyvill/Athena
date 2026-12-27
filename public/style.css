@@ -2783,6 +2783,15 @@ kbd {
   background: #ffffff0d;
 }
 .dayExtra small { opacity: 0.7; margin-left: 6px; }
+.selfCheckBanner {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid #e0b34d80;
+  background: #ffffff0d;
+}
+.selfCheckBanner strong { display: flex; align-items: center; gap: 6px; }
+.selfCheckBanner p { margin: 6px 0; }
 .dayExtra .calRow { display: flex; justify-content: space-between; gap: 12px; }
 .dayExtra .calRow + .calRow { margin-top: 4px; }
 .entry.loop.pending { opacity: 0.85; }

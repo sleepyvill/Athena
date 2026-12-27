@@ -195,6 +195,7 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
      <div class="dayHead"><div><strong id="dayDate"></strong><small>${data.solo ? 'Independent · This device' : 'Shared with paired devices'}</small></div>
        <button id="readDay">${icon('volume-2')}Brief me</button></div>
      <p id="briefing" hidden></p>
+     <div id="selfCheckBanner" class="selfCheckBanner" role="status" hidden></div>
      <div id="dayExtras"></div>
      <div id="session"></div>
      <div id="focusReceiptCard"></div>
@@ -560,6 +561,38 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
       { once: true }
     );
     pulse(true);
+    const selfCheckBanner = $('#selfCheckBanner');
+    let selfCheckDismissed = false;
+    try {
+      selfCheckDismissed = sessionStorage.getItem('athenaSelfCheckDismissed') === '1';
+    } catch {}
+    if (data.owner && selfCheckBanner && !selfCheckDismissed) {
+      request('selfcheck', { action: 'run' })
+        .then((result) => {
+          if (panelSignal.aborted || !selfCheckBanner.isConnected) return;
+          const report = result?.report;
+          if (!report || report.ok !== false || !Array.isArray(report.warnings) || !report.warnings.length)
+            return;
+          selfCheckBanner.hidden = false;
+          selfCheckBanner.innerHTML =
+            '<strong>' +
+            icon('shield-check') +
+            'Athena needs attention</strong><p>' +
+            esc(report.warnings.slice(0, 2).join(' ')) +
+            '</p><div class="row"><button type="button" id="selfCheckOpen">Open self-check</button><button type="button" id="selfCheckDismiss">Dismiss</button></div>';
+          const openBtn = $('#selfCheckOpen');
+          const dismissBtn = $('#selfCheckDismiss');
+          if (openBtn) openBtn.onclick = () => open('settings');
+          if (dismissBtn)
+            dismissBtn.onclick = () => {
+              selfCheckBanner.hidden = true;
+              try {
+                sessionStorage.setItem('athenaSelfCheckDismissed', '1');
+              } catch {}
+            };
+        })
+        .catch(() => {});
+    }
   }
   return {
     panel,
