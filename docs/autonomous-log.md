@@ -486,4 +486,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #69 shipped; added #70 voice habit streak idea → strong queued 5 (#23,#26,#55,#58,#70). README journal bullet. Live host restarted (pid 128460), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 60 — #70 voice habit streak, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 60 — pending
+## Cycle 60 — voice habit streak query (#70)
+
+- 17:05–17:07+08:00 (remaining ~1,730s):
+  - Debate #70: Builder — streaks are computed for heatmaps but not voice-accessible; Skeptic — avoid clashing with habits list; Judge — SHIP owner-only exact-name patterns before agenda, return streak count singular/plural, unmatched wording falls through.
+  - SHIPPED `83d3dda`: `src/hub.js` owner block adds habitStreak regex (`what’s/is my [habit] streak for X`, `how long is my streak for X`, `habit streak X`, `my streak for X`), exact lowercase name match, replies “Your “X” streak is N day(s).” using `journal.streak`. Test `test/journal.test.js`: check off Water today → 1 day; backdate yesterday value 3 → `habit streak Water` and `how long is my streak for Water` → 2 days. **285/285 tests**, browser suite pass.
+  - Queue #70 shipped; added #71 voice habit progress idea → strong queued 5 (#23,#26,#55,#58,#71). README journal bullet. Live host restarted (pid 132706), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 61 — #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft, #71 habit progress.
+
+## Cycle 61 — pending
