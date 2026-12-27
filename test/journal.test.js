@@ -659,3 +659,20 @@ test('voice energy/mood readout returns short summary owner-only', async (t) => 
   const pr = await hub.handle(phone, 'ask', { text: 'how is my energy' });
   assert.match(pr.reply, /only available on the host PC/);
 });
+
+test('voice habit streak reports exact-name streak and phones fall through', async (t) => {
+  const { createHub } = await import('../src/hub.js');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-journal-streak-voice-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir, 'https://phone.example');
+  const water = hub.journal.addHabit({ name: 'Water', kind: 'count', target: 3, unit: 'glasses' });
+  await hub.handle('owner', 'ask', { text: 'mark Water done today' });
+  let res = await hub.handle('owner', 'ask', { text: "what's my streak for Water" });
+  assert.match(res.reply, /Your “Water” streak is 1 day\./);
+  const yesterday = dayKey(new Date(Date.now() - 86400000));
+  hub.journal.setHabit(water.id, { value: 3, day: yesterday });
+  res = await hub.handle('owner', 'ask', { text: 'habit streak Water' });
+  assert.match(res.reply, /Your “Water” streak is 2 days\./);
+  res = await hub.handle('owner', 'ask', { text: 'how long is my streak for Water' });
+  assert.match(res.reply, /2 days/);
+});

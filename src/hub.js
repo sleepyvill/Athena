@@ -957,6 +957,28 @@ export function createHub(
           return { reply: 'Logged ' + amount + ' for “' + habit.name + '” — ' + next + '/' + cap + '.' };
         }
       }
+      const habitStreak = simple.match(
+        /^(?:(?:what(?:'s| is)|how long is|show|check)\s+(?:my\s+|the\s+)?(?:(?:current|habit)\s+)?streak(?:\s+(?:for|of))?\s+(.+?)|(?:(?:my|the)\s+)?(?:habit\s+)?streak(?:\s+(?:for|of))?\s+(.+?))[?.!]*$/i
+      );
+      if (habitStreak) {
+        const raw = String(habitStreak[1] || habitStreak[2] || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+        const view = journal.today();
+        const habit = raw ? view.habits.find((h) => h.name.toLowerCase() === raw) : null;
+        if (habit) {
+          const count = journal.streak(habit.id);
+          return {
+            reply:
+              'Your “' +
+              habit.name +
+              '” streak is ' +
+              count +
+              (count === 1 ? ' day.' : ' days.')
+          };
+        }
+      }
       const habitDone = simple.match(
         /^(?:mark\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)\s+(?:as\s+)?(?:done|complete|completed)(?:\s+today)?|check\s+off\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?|complete\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?|i\s+did\s+(?:my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?)[.!]*$/i
       );
