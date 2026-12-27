@@ -270,4 +270,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #41 shipped; added #43 MCP `athena_diagnostics` idea → strong queued 5 (#23,#26,#40,#42,#43). README bullet. Live host restarted (pid 41292), `/` 200, live-check clean incl. `selfCheckView: {ok:true, noSecrets:true}`.
 - Verdict: SHIPPED. Next: Cycle 33 — #42 pairing throttle (security), #40 voice clipboard, #26 PWA share target, #23 receipts→Skill draft.
 
-## Cycle 33 — pending
+## Cycle 33 — remote pairing failure throttle and lockout (#42)
+
+- 15:37–15:40+08:00 (remaining ~6,930s):
+  - Debate #42: Builder — pairing endpoint is reachable from LAN without auth, repeated failures should cost something even though each code allows only five attempts; Skeptic — lockout could block a legitimate phone behind NAT; Judge — SHIP modest in-memory per-IP failure counter: 10 failures within 5 minutes → 5-minute HTTP 429 lockout, successful pair clears, failed-code errors stay 400.
+  - SHIPPED `7dd7f12`: `src/server.js` handler closure `pairAttempts` Map; before `hub.pair`, checks `blockedUntil` → 429 “Too many pairing attempts. Try again in Ns.”; failure increments count in 5-min window, at 10 sets 5-min lock and resets count; success deletes entry; map pruned above 500 entries. Existing pairing-code 5-attempt/2-minute expiry unchanged. Test `test/pair-throttle.test.js`: remote handler HTTP server, 3 bad attempts 400 → valid code 200 resets → 9 failures 400, 10th 400 triggers lock, 11th 429 with message, unauthenticated `/api/state` still 401. **265/265 tests**, browser suite pass.
+  - Queue #42 shipped; added #44 Today self-check warning idea → strong queued 5 (#23,#26,#40,#43,#44). README pairing paragraph. Live host restarted (pid 42574), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 34 — #43 MCP diagnostics tool, #40 voice clipboard, #26 PWA share target, #23 receipts→Skill draft, #44 Today warnings.
+
+## Cycle 34 — pending
