@@ -579,3 +579,30 @@ test('voice journal read summarizes mood, energy, note and habits owner-only', a
   const pr = await hub.handle(phone, 'ask', { text: 'what did I journal today' });
   assert.match(pr.reply, /only available on the host PC/);
 });
+
+test('voice habit check-off marks yes/no and count habits done once, owner-only', async (t) => {
+  const { createHub } = await import('../src/hub.js');
+  const dir = mkdtempSync(join(tmpdir(), 'athena-journal-habit-voice-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hub = createHub(dir, 'https://phone.example');
+  await hub.journal.addHabit({ name: 'Stretch' });
+  await hub.journal.addHabit({ name: 'Water', kind: 'count', target: 3, unit: 'glasses' });
+  await hub.journal.addHabit({ name: 'Meditate' });
+  let res = await hub.handle('owner', 'ask', { text: 'I did Stretch' });
+  assert.match(res.reply, /Checked off habit “Stretch”/);
+  let view = hub.journal.view();
+  assert.equal(view.habits.find((h) => h.name === 'Stretch').done, true);
+  res = await hub.handle('owner', 'ask', { text: 'mark Stretch done today' });
+  assert.match(res.reply, /already done today/);
+  res = await hub.handle('owner', 'ask', { text: 'check off Water' });
+  assert.match(res.reply, /Checked off habit “Water”/);
+  view = hub.journal.view();
+  const water = view.habits.find((h) => h.name === 'Water');
+  assert.equal(water.done, true);
+  assert.equal(water.value, 3);
+  const code = (await hub.handle('owner', 'code', {})).code;
+  const phone = hub.authenticate(hub.pair(code, 'Phone').key, true);
+  const pr = await hub.handle(phone, 'ask', { text: 'mark Meditate done' });
+  assert.equal(/Checked off habit/.test(pr.reply || ''), false);
+  assert.equal(hub.journal.view().habits.find((h) => h.name === 'Meditate').done, false);
+});

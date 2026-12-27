@@ -916,6 +916,25 @@ export function createHub(
       db.lastActiveAt = nowMs;
       save();
     }
+    if (id === 'owner') {
+      const habitDone = simple.match(
+        /^(?:mark\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)\s+(?:as\s+)?(?:done|complete|completed)(?:\s+today)?|check\s+off\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?|complete\s+(?:the\s+|my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?|i\s+did\s+(?:my\s+)?(?:habit\s+)?(.+?)(?:\s+today)?)[.!]*$/i
+      );
+      if (habitDone) {
+        const raw = String(habitDone[1] || habitDone[2] || habitDone[3] || habitDone[4] || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+        const view = journal.today();
+        const habit = raw ? view.habits.find((h) => h.name.toLowerCase() === raw) : null;
+        if (habit) {
+          if (habit.done) return { reply: 'Habit “' + habit.name + '” is already done today.' };
+          const value = habit.kind === 'count' ? habit.target || 1 : 1;
+          journal.setHabit(habit.id, { value });
+          return { reply: 'Checked off habit “' + habit.name + '”.' };
+        }
+      }
+    }
     const plan = agenda.ask(id, simple, body.reminderDraft);
     if (plan) return plan;
     if (id === 'owner') {
