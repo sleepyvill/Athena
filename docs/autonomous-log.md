@@ -358,4 +358,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #51 shipped; added #54 push test button idea → strong queued 5 (#23,#26,#52,#53,#54). README journal bullet. Live host restarted (pid 86092), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 44 — #52 MCP client test button, #53 Copy brief, #54 Send test notification, #26 PWA share target, #23 receipts→Skill draft.
 
-## Cycle 44 — pending
+## Cycle 44 — MCP client Test connection probe (#52)
+
+- 16:20–16:23+08:00 (remaining ~4,350s):
+  - Debate #52: Builder — adding an MCP server is blind until saved; Skeptic — a Test button must not persist servers or leak tokens; Judge — SHIP transient probe method `testServer({url, token})` validating URL/token, doing initialize + tools/list, returning count + first 5 names, restart-safe, no cache/save.
+  - SHIPPED `0c4ab89`: `src/mcpclient.js` factors `fetchTools(server)` out of `tools()`, adds `testServer({url,token})` (checkUrl rules, token validation, temp server object, no save/cache, returns `{ok:true, toolCount, tools}` with errors redacted by existing request); `src/hub.js` mcpClient op action `test` wraps errors as InputError; `public/panels.js` MCP client section adds **Test connection (not saved)** button + `#mcpTestStatus` live region showing “Connected · N tools · names” or “Failed: …”; handler uses unsaved form values. Tests `test/mcpclient.test.js` (probe result, bearer header, no server/file created, invalid URL/token) + `test/mcp-test-op.test.js` (hub op tool count/names, state mcpServers still 0, bad URL rejected). Walkthrough starts an ephemeral mock MCP server and verifies `mcp-client-test-ui` (“Connected · 1 tool · lookup”, saved servers 0). **275/275 tests**, walkthrough + browser suite pass.
+  - Queue #52 shipped; added #55 offline app shell idea → strong queued 5 (#23,#26,#53,#54,#55). README MCP client bullet. Live host restarted (pid 89506), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 45 — #54 push test button, #53 Copy brief, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 45 — pending
