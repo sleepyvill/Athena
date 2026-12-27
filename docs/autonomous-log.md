@@ -390,4 +390,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #56 shipped; added #58 Today loop edit idea → strong queued 5 (#23,#26,#55,#57,#58). README acorns bullet. Live host restarted (pid 95225), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 48 — #57 Share brief, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 48 — pending
+## Cycle 48 — Share brief via Web Share API with copy fallback (#57)
+
+- 16:32–16:34+08:00 (remaining ~3,670s):
+  - Debate #57: Builder — phones can share the briefing to other apps; Skeptic — desktop lacks navigator.share and cancel should be silent; Judge — SHIP feature-detected button label (Share brief vs Copy brief), navigator.share with AbortError silent and non-abort copy fallback.
+  - SHIPPED `ef0fdd4`: `public/today.js` computes `canShare = typeof navigator.share === 'function'`, renders button label/icon accordingly (same `#copyBrief`), handler shares `{title:'Athena brief', text}` when available, ignores AbortError, otherwise copies with notify. Walkthrough tests stubbed clipboard (`today-copy-brief`) then installs `navigator.share` stub, reopens Today, checks label becomes “Share brief” and `today-share-brief` receives briefing text containing Tea timer. **276/276 tests**, walkthrough + browser suite pass.
+  - Queue #57 shipped; added #59 Today energy control idea → strong queued 5 (#23,#26,#55,#58,#59). README Today intro. Live host restarted (pid 97530), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 49 — #58 loop edit, #59 energy control, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 49 — pending
