@@ -334,4 +334,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #46 shipped; added #51 habit removal idea → strong queued 5 (#23,#26,#49,#50,#51). README group bullet. Live host restarted (pid 69970), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 41 — #49 self-check deep link, #50 feeds status, #51 habit removal, #26 PWA share target, #23 receipts→Skill draft.
 
-## Cycle 41 — pending
+## Cycle 41 — Today self-check banner deep link (#49)
+
+- 16:07–16:09+08:00 (remaining ~5,150s):
+  - Debate #49: Builder — warning banner should land on the result, not the top of 23 sections; Skeptic — auto-filtering could confuse; Judge — SHIP Open self-check sets `#settingsFilter` to “self-check” and dispatches input, then clicks `#runSelfCheck` after render.
+  - SHIPPED `fc0ea31`: `public/today.js` banner Open self-check now opens Settings, fills `#settingsFilter='self-check'`, dispatches `input` (section filter shows Self-check), and clicks `#runSelfCheck` (result renders inline). Walkthrough extended: after Dismiss + sessionStorage clear, reopen Today banner, click Open self-check, verify `#settingsFilter === 'self-check'`, Self-check heading visible, mocked warning appears in `#selfCheckResult` (`today-selfcheck-open`). **273/273 tests**, browser suite pass.
+  - Queue #49 shipped; added #52 MCP client test-connection idea → strong queued 5 (#23,#26,#50,#51,#52). README self-check bullet. Live host restarted (pid 74386), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 42 — #50 feeds status, #51 habit removal, #52 MCP client test button, #26 PWA share target, #23 receipts→Skill draft.
+
+## Cycle 42 — pending
