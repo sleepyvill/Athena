@@ -398,4 +398,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #57 shipped; added #59 Today energy control idea → strong queued 5 (#23,#26,#55,#58,#59). README Today intro. Live host restarted (pid 97530), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 49 — #58 loop edit, #59 energy control, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
 
-## Cycle 49 — pending
+## Cycle 49 — Today journal energy quick control (#59)
+
+- 16:35–16:37+08:00 (remaining ~3,510s):
+  - Debate #59: Builder — energy was tracked in SQLite and weekly summary but had no entry UI; Skeptic — could crowd the mood row; Judge — SHIP compact Energy row under mood with numbered 1–5 buttons (aria-pressed/aria-label), header includes energy when set, reuse existing `journal {action:'energy'}` op.
+  - SHIPPED `d9e758d`: `public/today.js` journal header adds “· energy N/5”; draws `.energyRow` with small “Energy” label + five `.moodRow` buttons `data-jenergy="1..5"`; click handler posts journal energy then refreshes. `public/style.css` adds compact `.energyRow` layout/button sizing. Walkthrough verifies `today-energy` (click 4 → aria-pressed true, `hub.journal.view().energy === 4`). **276/276 tests**, walkthrough + browser suite pass.
+  - Queue #59 shipped; added #60 voice energy idea → strong queued 5 (#23,#26,#55,#58,#60). README journal bullet. Live host restarted (pid 99398), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 50 — #60 voice energy, #58 loop edit, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft.
+
+## Cycle 50 — pending
