@@ -1147,17 +1147,16 @@ export function createHub(
           : 'Nothing saved matches that.'
       };
     }
-    if (/^(?:what did i copy earlier|clipboard history|what(?:'s| is) on my clipboard)[?.!]*$/i.test(simple)) {
+    if (/^(?:what did i copy(?: earlier)?|clipboard history|show (?:my )?clipboard history|what(?:'s| is) (?:on|in) my clipboard(?: history)?)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Clipboard history is only available on the host PC.' };
+      if (db.profile.clipboardHistory !== true) return { reply: 'Clipboard history is turned off in Settings.' };
       const items = clipboard.list().slice(0, 3);
       return {
-        reply: items.length
-          ? items.map((i) => i.text.slice(0, 120)).join(' · ') + '.'
-          : db.profile.clipboardHistory
-            ? 'No recent copies yet.'
-            : 'Clipboard history is turned off in Settings.'
+        reply: items.length ? items.map((i) => i.text.slice(0, 120)).join(' · ') + '.' : 'No recent copies yet.'
       };
     }
-    if (/^clear clipboard history[?.!]*$/i.test(simple)) {
+    if (/^clear (?:my )?clipboard history[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Clipboard history is only available on the host PC.' };
       clipboard.clear();
       return { reply: 'Clipboard history cleared.' };
     }
@@ -1436,6 +1435,7 @@ export function createHub(
       return { reply: left > 0 ? 'Quiet mode is on for about ' + left + ' more minute' + (left === 1 ? '' : 's') + '.' : 'Quiet mode is off.' };
     }
     if (/^(?:read (?:me )?what i copied|read (?:the |my )?clipboard|what does my clipboard say)[?.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'Reading the clipboard is only available on the host PC.' };
       let text = '';
       try {
         text = await clipboardReader(desktopCaps());
@@ -1449,6 +1449,7 @@ export function createHub(
       return { reply: 'Clipboard says: ' + shown + (clean.length > 600 ? '…' : '') };
     }
     if (/^(?:save|add) (?:what i )?copied(?: (?:text|to inbox|note))?[.!]*$/i.test(simple)) {
+      if (id !== 'owner') return { reply: 'The clipboard is only available on the host PC.' };
       let text = '';
       try {
         text = await clipboardReader(desktopCaps());
