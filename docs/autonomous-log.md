@@ -158,4 +158,12 @@ Base: 3e3329c (v1.8.0)
   - Live host restarted with fresh background process (pid 2559); `/` 200; live-check clean with `.local/owner.key`.
 - Verdict: SHIPPED. Next: Cycle 19 — #29 dictation punctuation or #28 capture hashtags.
 
-## Cycle 19 — pending
+## Cycle 19 — dictation spoken punctuation (#29)
+
+- 14:43–14:45+08:00 (remaining ~10,200s):
+  - Debate #29: Builder — voice typing needs punctuation; Skeptic — converting literal words like “period” in normal prose; Judge — SHIP terminal marks only at phrase end, standalone “comma”, “new line”/“new paragraph” breaks, capitalise after breaks, keep literal mid-sentence words untouched.
+  - SHIPPED `3444acf`: `src/dictate.js` `cleanDictation` strips fillers first, converts `new paragraph`→blank line, `new line|newline`→newline, terminal `full stop|period`→`.`, `question mark`→`?`, `exclamation mark|exclamation point`→`!`, standalone `comma`→`,`, trims spaces before punctuation/after newlines, capitalises first letter and after sentence breaks/newlines. Tests added to `test/features.test.js` incl literal “the period is long” unchanged and existing filler case. **241/241 tests**, browser suite pass. Queue #29 shipped; added #30 non-secret settings snapshot → strong queued 5 (#22,#23,#26,#28,#30). README dictation bullet updated.
+  - Live host restarted background (new pid), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 20 — #28 capture hashtags or #22 house status / #23 receipt→Skill draft.
+
+## Cycle 20 — pending
