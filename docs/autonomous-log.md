@@ -510,4 +510,12 @@ Base: 3e3329c (v1.8.0)
   - Queue #71 shipped; added #73 weekly review editor idea → strong queued 5 (#23,#26,#55,#72,#73). README journal bullet. Live host restarted (pid 140573), `/` 200, live-check clean.
 - Verdict: SHIPPED. Next: Cycle 63 — #72 voice loop edit, #73 weekly review editor, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft. Deadline epoch 1798364124 approaching; wrap-up after epoch.
 
-## Cycle 63 — pending
+## Cycle 63 — voice loop edit (#72)
+
+- 17:16–17:18+08:00 (remaining ~1,090s):
+  - Debate #72: Builder — Today pencil exists, voice rename natural; Skeptic — ambiguous loop matches must not guess; Judge — SHIP owner-only pattern `change|rename|edit|update loop <old> to <new>`, require exactly one open/candidate match (exact or substring), else today-pencil hint or no-match reply; version 0 safe.
+  - SHIPPED `51fe86b`: `src/hub.js` owner pre-agenda block adds loopEdit route; matches loops.view() open/candidate by exact lowercase text or substring, unique match calls `loops.change(id,{action:'edit', text, version: loop.version})`, replies “Loop changed to “…””; ambiguous returns “More than one loop matches that — use the pencil in Today.”, none returns “No open loop matches that.”; phones fall through chat. Test `test/loop-edit-voice.test.js` (chat stub): rename email-Sam loop to pay-Sam, state text updated, nonexistent no-match, phone cannot change. **287/287 tests**, browser suite pass.
+  - Queue #72 shipped; added #74 voice loop reopen idea → strong queued 5 (#23,#26,#55,#73,#74). README loops bullet. Live host restarted (pid 142495), `/` 200, live-check clean.
+- Verdict: SHIPPED. Next: Cycle 64 — #74 voice loop reopen, #73 weekly review editor, #26 PWA share target, #55 offline shell, #23 receipts→Skill draft. Deadline epoch approaching; wrap-up only after epoch 1798364124.
+
+## Cycle 64 — pending
