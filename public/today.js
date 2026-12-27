@@ -191,10 +191,11 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
     const button = (action, glyph, label, compact = false) =>
       `<button type="button" data-do="${action}" title="${label}" aria-label="${label}">${icon(glyph)}${compact ? '' : label}</button>`;
     const heading = (text, count) => `<h3>${text} <small>${count}</small></h3>`;
+    const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
     html(`<section id="dayView">
      <div class="dayHead"><div><strong id="dayDate"></strong><small>${data.solo ? 'Independent · This device' : 'Shared with paired devices'}</small></div>
        <button id="readDay">${icon('volume-2')}Brief me</button>
-       <button id="copyBrief">${icon('copy')}Copy brief</button></div>
+       <button id="copyBrief">${icon(canShare ? 'arrow-up-right' : 'copy')}${canShare ? 'Share brief' : 'Copy brief'}</button></div>
      <p id="briefing" hidden></p>
      <div id="selfCheckBanner" class="selfCheckBanner" role="status" hidden></div>
      <div id="dayExtras"></div>
@@ -316,6 +317,14 @@ export function createToday({ icon, notify, refresh, request, open, listenHere, 
         if (!reply) {
           notify('Nothing to copy yet.');
           return;
+        }
+        if (canShare) {
+          try {
+            await navigator.share({ title: 'Athena brief', text: reply });
+            return;
+          } catch (e) {
+            if (e && e.name === 'AbortError') return;
+          }
         }
         if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is not available here.');
         await navigator.clipboard.writeText(reply);
